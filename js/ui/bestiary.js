@@ -161,7 +161,7 @@ export function mountBestiary(box, first = 'trex') {
 export function createBestiaryUI() {
   const t = document.createElement('template'); t.innerHTML = '<div id="bestiary" class="modal hidden"><div class="bsm"></div></div>';
   const root = t.content.firstChild; document.body.append(root); const body = root.querySelector('.bsm'); let stop = null, lastId = 'trex';
-  const close = () => { stop?.(); stop = null; body.innerHTML = ''; root.classList.add('hidden'); };
+  const close = () => { stop?.(); stop = null; root.classList.add('hidden'); setTimeout(() => { if (root.classList.contains('hidden')) body.innerHTML = ''; }, 380); };   // esconde PRIMEIRO (uiAnim toca o zoom de fechar com o conteúdo ainda na tela) e só limpa depois da animação
   root.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) close(); else { const b = e.target.closest('[data-bs]'); if (b) lastId = b.dataset.bs; } });
   addEventListener('keydown', (e) => {
     if (root.classList.contains('hidden')) return;

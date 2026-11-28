@@ -80,7 +80,7 @@ export function createVehicleCatalog() {
     size(); show(first || E[0].id); raf = requestAnimationFrame(frame); setTimeout(thumbs, 60);
     return () => { alive = false; cancelAnimationFrame(raf); try { r?.dispose(); } catch { /* ok */ } };
   }
-  const close = () => { stop?.(); stop = null; body.innerHTML = ''; root.classList.add('hidden'); };
+  const close = () => { stop?.(); stop = null; root.classList.add('hidden'); setTimeout(() => { if (root.classList.contains('hidden')) body.innerHTML = ''; }, 380); };   // esconde PRIMEIRO (uiAnim toca o zoom de fechar com o conteúdo ainda na tela) e só limpa depois da animação
   root.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) close(); });
   addEventListener('keydown', (e) => { if (root.classList.contains('hidden')) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowRight') body.querySelector('[data-step="1"]')?.click(); else if (e.key === 'ArrowLeft') body.querySelector('[data-step="-1"]')?.click(); }, true);
   return { open(id) { stop?.(); body.innerHTML = shell(ENTRIES()); root.classList.remove('hidden'); stop = mount(id || lastId); }, close, get isOpen() { return !root.classList.contains('hidden'); } };
