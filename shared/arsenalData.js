@@ -458,11 +458,11 @@ export const ARSENAL = [
  {
   "id": "dmr",
   "name": "LONGSHOT DMR",
-  "sub": "Rifle de precisão",
+  "sub": "Fuzil de precisão",
   "cat": "Precisão",
   "cls": "sniper",
   "slot": "primary",
-  "desc": "Rifle semiautomático camuflado com luneta 6x, bipé e cano flutuante.",
+  "desc": "Fuzil semiautomático camuflado com luneta 6x, bipé e cano flutuante.",
   "len": 1.1,
   "st": {
    "a": 55,
@@ -493,11 +493,11 @@ export const ARSENAL = [
  {
   "id": "sniper",
   "name": "WRAITH-bolt",
-  "sub": "Rifle de ferrolho",
+  "sub": "Fuzil de ferrolho",
   "cat": "Precisão",
   "cls": "sniper",
   "slot": "primary",
-  "desc": "Rifle de ferrolho com luneta 12x e cano pesado com freio de boca.",
+  "desc": "Fuzil de ferrolho com luneta 12x e cano pesado com freio de boca.",
   "len": 1.22,
   "st": {
    "a": 95,

@@ -300,6 +300,8 @@ export function buildBomb(info) {
   g.add(rb(0.07, 0.016, 0.05, dark, 0.04, 0.066, 0)); g.add(bx(0.052, 0.004, 0.026, lcd, 0.04, 0.076, 0));
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 8, 6), mat('c4led', 0xff2a1a, 0.1, 0.3, { emissive: 0xff2a1a, emissiveIntensity: 2.4 })); led.position.set(-0.05, 0.062, 0.03); led.name = '__led'; g.add(led);
   for (const [x, c] of [[-0.02, 0xd8261a], [0, 0x2d6cdf], [0.02, 0xf2c200]]) g.add(cylZ(0.0025, 0.07, mat('w' + c, c, 0.1, 0.6), x, 0.064, -0.05, 6));
+  { const key = mat('c4k', 0xc9d1c0, 0.2, 0.55); g.add(rb(0.052, 0.006, 0.05, dark, -0.032, 0.058, 0)); for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) g.add(bx(0.011, 0.005, 0.011, key, -0.047 + i * 0.015, 0.063, -0.015 + k * 0.015)); }   // TECLADO da C4: é nele que os dedos digitam
+  g.userData.keypad = { x: -0.032, y: 0.066, z: 0 };
   g.scale.setScalar(0.62);
   info.kind = 'grenade'; info.grip.set(0, 0, 0); info.support.set(0, -0.1, 0.1); info.adsY = -0.05; info.length = 0.11;
   info.muzzle.position.set(0, 0, 0); g.add(info.muzzle); return info;

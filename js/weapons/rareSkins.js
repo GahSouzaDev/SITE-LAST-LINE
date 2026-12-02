@@ -51,6 +51,8 @@ const PARTS = {
   void: { n: 40, c: [.8, .6, 1], size: 0.035, mode: 'twinkle', speed: 1 }, dragon: { n: 50, c: [1, .4, .06], size: 0.06, mode: 'rise', speed: .9, rise: 1 }
 };
 const mats = {};
+/* CÓPIA SEM PERDER O EFEITO: material.clone() do three NÃO leva o shader próprio (onBeforeCompile) — a cópia saía BRANCA (era a Tempestade branca no Arsenal depois de uma partida, quando o ambiente de reflexo obriga a copiar o material) */
+function keepShaderOnClone(m) { m.clone = function () { const c = THREE.MeshStandardMaterial.prototype.clone.call(this); c.onBeforeCompile = this.onBeforeCompile; c.customProgramCacheKey = this.customProgramCacheKey; keepShaderOnClone(c); return c; }; }
 function fxMaterial(k, dark) {
   const low = lowQ(), key = k + (dark ? 'd' : '') + (low ? 'L' : ''); if (mats[key]) return mats[key]; const e = EFFECTS[k];
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: e.mr ? e.mr[0] : k === 'clown' ? 0.15 : k === 'frost' ? 0.55 : 0.8, roughness: e.mr ? e.mr[1] : k === 'frost' ? 0.12 : k === 'clown' ? 0.4 : 0.28 });
@@ -60,7 +62,7 @@ function fxMaterial(k, dark) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vOP; uniform float uT;\n${low ? GLSL.replace('i<4;', 'i<2;') : GLSL}\nvec3 fxAlbedo(vec3 p,float t,vec3 bs){ ${e.albedo} }\nvec3 fxEmit(vec3 p,float t){ ${e.emit} }`)
       .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.rgb = fxAlbedo(vOP, uT, diffuseColor.rgb)${dark ? ' * .55' : ''};`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += fxEmit(vOP, uT)${dark ? ' * .7' : ''};`);
   };
-  m.customProgramCacheKey = () => 'rare-' + key; return (mats[key] = m);
+  m.customProgramCacheKey = () => 'rare-' + key; keepShaderOnClone(m); return (mats[key] = m);
 }
 function particles(model, k) { particlesSpec(model, PARTS[k]); }
 export function emitSpec(model, P) { if (!ticking) { ticking = true; requestAnimationFrame(tick); } particlesSpec(model, P); }

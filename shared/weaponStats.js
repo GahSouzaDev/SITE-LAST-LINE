@@ -13,10 +13,10 @@ export const SWAP_MS = { sniper: 650, lmg: 700, shotgun: 550, rifle: 450, energy
 // TROCA RÁPIDA: as armas de FERROLHO (as mesmas de BOLT_MS) cortam o ciclo do ferrolho trocando de arma e voltando (Q, Q). O custo é o tempo de troca (swapMs).
 export const SWAP_CANCEL = new Set(['sniper', 'scout', 'amr', 'hunter', 'santa', 'mosquete', 'dragao', 'cangaco']);
 
-function deriveRaw(id, att = {}) {
+function deriveRaw(id, att = {}, st = null) {
   const w = ARSENAL_BY_ID[id];
   if (!w) return null;
-  const s = w.st, fx = w.fx;
+  const s = st || w.st, fx = w.fx;
   const mag = MAG_OPTS[att.mag | 0] || MAG_OPTS[0];
   const mu = MUZZLE_OPTS[att.tip || 'def'] || {};
   const continuous = s.r >= 2000;
@@ -57,8 +57,34 @@ function classMean(cls) {
   if (_mean[cls]) return _mean[cls]; const rows = Object.values(ARSENAL_BY_ID).filter((w) => w.cls === cls).map((w) => NUM(deriveRaw(w.id, {}))), m = {};
   for (const k of Object.keys(rows[0])) m[k] = rows.reduce((a, r) => a + r[k], 0) / rows.length; return (_mean[cls] = m);
 }
+// as MÉDIAS de cada classe são calculadas UMA vez, com os números originais (antes de qualquer ajuste do ADMIN): mexer numa arma não muda as outras sem querer
+for (const c of new Set(Object.values(ARSENAL_BY_ID).map((w) => w.cls))) classMean(c);
 export function deriveWeapon(id, att = {}) {
-  const raw = deriveRaw(id, att), base = deriveRaw(id, {}), w = ARSENAL_BY_ID[id]; if (!w) return raw;
+  const w = ARSENAL_BY_ID[id]; if (!w) return deriveRaw(id, att);
+  const out = balanced(id, att, w.pristine || null);
+  if (w.ov?.size) {   // AJUSTADO NO ADMIN: o atributo ajustado é o número que vale no jogo (acessórios continuam por cima dele)
+    const raw = deriveRaw(id, att), o = w.ov, mu = MUZZLE_OPTS[att.tip || 'def'] || {};
+    if (o.has('a')) out.dmg = Math.max(1, Math.round(w.st.a * (mu.dmg ?? 1)));
+    if (o.has('b')) out.dmgMin = Math.max(1, Math.round(w.st.b * (mu.dmg ?? 1)));
+    if (o.has('r')) { out.rpm = raw.rpm; out.auto = raw.auto; }
+    if (o.has('c')) { out.mag = raw.mag; out.reserve = raw.reserve; }
+    if (o.has('rl')) out.reloadMs = raw.reloadMs;
+    if (o.has('mo')) { out.mobility = raw.mobility; out.speedMul = raw.speedMul; }
+    if (o.has('ac')) out.spread = { ...raw.spread };
+    if (o.has('rc')) { out.recoil = { ...raw.recoil }; out.spread = { ...out.spread, bloom: raw.spread.bloom }; }
+    if (o.has('e') || o.has('m')) { out.range = raw.range; out.falloff = [Math.min(raw.falloff[0], raw.range), raw.range, raw.falloff[2]]; }
+    out.dmgMin = Math.min(out.dmgMin, out.dmg);
+    if (out.falloff) out.falloff = [out.falloff[0], out.falloff[1], Math.max(0.08, out.dmgMin / out.dmg)];
+  }
+  return out;
+}
+// valores EFETIVOS sem nenhum ajuste (é o “padrão” que o painel ADMIN mostra: os mesmos números que o jogo e o Arsenal usam)
+export function baseEffective(id) {
+  const w = ARSENAL_BY_ID[id], st = w.pristine || w.st, d = balanced(id, {}, st);
+  return { a: d.dmg, b: d.dmgMin, e: Math.round(d.falloff[0] / RANGE_SCALE), m: Math.round(d.range / RANGE_SCALE), r: st.r >= 2000 ? st.r : Math.round(d.rpm), c: d.mag, rc: st.rc, mo: st.mo, ac: st.ac, rl: Math.round(d.reloadMs / 10) / 100 };
+}
+function balanced(id, att, st) {
+  const raw = deriveRaw(id, att, st), base = deriveRaw(id, {}, st), w = ARSENAL_BY_ID[id];
   const m = classMean(w.cls), b = NUM(base), r = NUM(raw), comp = {};
   for (const k of Object.keys(b)) { const c = m[k] + (b[k] - m[k]) * K; comp[k] = b[k] ? c * (r[k] / b[k]) : r[k]; }       // base comprimida × efeito dos acessórios
   // dano: comprime o DPS da classe sem mexer na cadência (ferrolho continua lento e forte; semiautomática continua rápida e mais fraca)

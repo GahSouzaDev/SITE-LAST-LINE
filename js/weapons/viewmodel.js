@@ -84,9 +84,31 @@ export class ViewModel {
     }
     if (this.mode === 'grenade') this.hip.set(0.22, -0.26, -0.5);
     this.lArm = null; this.pT = -1; this.pDur = 3.2;
-    if (id === 'bomb') { this.lArm = this.arm(new THREE.Vector3(-0.17, 0.03, -0.02), new THREE.Vector3(-0.52, -0.3, 0.45), false); this.lArm.visible = false; this.holder.add(this.lArm); }   // mão que DIGITA (só aparece ao plantar)
+    this.kp3 = null; if (id === 'bomb') { let kp = null; this.model.group.traverse((o) => { if (!kp && o.userData?.keypad) kp = o; }); this.holder.updateMatrixWorld(true); const k = kp?.userData.keypad || { x: 0, y: 0.07, z: 0 }; this.kp3 = this.holder.worldToLocal((kp || this.model.group).localToWorld(new THREE.Vector3(k.x, k.y, k.z))); this.lArm = this.typingHand(); this.lArm.position.copy(this.kp3); this.lArm.visible = false; this.holder.add(this.lArm); }   // mão que DIGITA no teclado da própria C4 (só ao plantar)
     if (id === 'bomb') this.hip.set(0.08, -0.17, -0.46);   // bomba: mais ao centro e mais alta, bem visível
     this.adsPos.x = Math.max(-0.2, Math.min(0.2, this.adsPos.x));
+  }
+  /** mão que digita: a PONTA do indicador fica na origem do grupo (encostada na tecla); palma e antebraço vêm de cima e da esquerda */
+  typingHand() {
+    const g = new THREE.Group(), box = (sx, sy, sz, m, x, y, z, rx = 0, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.userData.own = true; o.position.set(x, y, z); o.rotation.set(rx, ry, 0); g.add(o); return o; };
+    box(0.011, 0.011, 0.04, this.handMat, -0.006, 0.012, 0.016, 0.62, -0.3);                       // indicador (a ponta toca a tecla)
+    for (let i = 0; i < 3; i++) box(0.011, 0.011, 0.028, this.handMat, -0.022 - i * 0.012, 0.03, 0.03, 0.25, -0.3);   // outros dedos recolhidos
+    box(0.052, 0.022, 0.044, this.handMat, -0.027, 0.034, 0.056, 0.35, -0.3);                          // palma
+    const from = new THREE.Vector3(-0.036, 0.04, 0.074), to = new THREE.Vector3(-0.42, -0.2, 0.45), d = to.clone().sub(from), L = d.length();
+    const fore = box(0.048, 0.048, L, this.handMat, 0, 0, 0); fore.position.copy(from).addScaledVector(d, 0.5); fore.lookAt(to.clone());
+    const cuff = box(0.058, 0.058, L * 0.3, this.sleeveMat, 0, 0, 0); cuff.position.copy(from).addScaledVector(d, 0.84); cuff.lookAt(to.clone());
+    return g;
+  }
+  /** DESARMAR: a arma some e as duas mãos vão à bomba, embaixo e à frente */
+  setDefuse(on) {
+    this.defOn = !!on;
+    if (!this.defG) { this.defG = new THREE.Group(); for (const s of [-1, 1]) { const a = this.arm(new THREE.Vector3(s * 0.075, 0, 0), new THREE.Vector3(s * 0.34, -0.18, 0.46), s > 0); a.userData.s = s; this.defG.add(a); } this.scene.add(this.defG); }
+    this.defG.visible = this.defOn; if (this.holder) this.holder.visible = !this.defOn; this.defT = 0;
+  }
+  tickDefuse(dt) {
+    if (!this.defOn || !this.defG) return; this.defT += dt; if (this.holder) this.holder.visible = false;
+    const k = Math.min(1, this.defT / 0.22), t = this.defT; this.defG.position.set(0, -0.36 + 0.16 * k, -0.44);
+    for (const a of this.defG.children) { const s = a.userData.s; a.position.set(s * 0.012 * Math.sin(t * 7 + s), 0.014 * Math.abs(Math.sin(t * 11 + (s > 0 ? 1.3 : 0))), 0.012 * Math.sin(t * 5 + s)); }
   }
   /** punho fechado: u = eixo do cabo (no espaço do modelo), os dedos formam fileira ao longo de u e envolvem o cabo pelo lado de fora */
   fist(hand, shoulder, u) {
@@ -207,7 +229,7 @@ export class ViewModel {
     if (this.pT >= 0 && this.lArm) {
       this.pT += dt / this.pDur; const q = this.pT; if (q >= 1) { this.pT = -1; this.lArm.visible = false; } else {
         const up = ease(Math.min(1, q / 0.14)) * (1 - ease(Math.max(0, (q - 0.86) / 0.14))), ty = up * Math.min(1, Math.max(0, (q - 0.14) / 0.1)) * (1 - ease(Math.min(1, Math.max(0, (q - 0.84) / 0.06)))), lo = ease(Math.min(1, Math.max(0, (q - 0.82) / 0.18)));
-        this.lArm.visible = up > 0.04; this.lArm.position.set(0.1 * (1 - up), 0.02 * Math.sin(q * 95) * ty - 0.06 * (1 - up), -0.04 * (1 - up));
+        this.lArm.visible = up > 0.04; const dig = Math.floor(q * 26) % 3, row = Math.floor(q * 13) % 3, tap = Math.abs(Math.sin(q * Math.PI * 52)); this.lArm.position.copy(this.kp3); this.lArm.position.x += (dig - 1) * 0.0095 * ty - 0.12 * (1 - up); this.lArm.position.y += 0.014 * tap * ty - 0.07 * (1 - up); this.lArm.position.z += (row - 1) * 0.008 * ty;   /* a ponta do dedo toca cada tecla do teclado da bomba */
         py += 0.1 * up - 0.16 * lo; pz += -0.06 * up + 0.02 * lo; rx += -0.1 * up + 0.5 * lo;
       }
     }
@@ -245,6 +267,7 @@ export class ViewModel {
   }
   render(renderer) {
     if (!this.vis || !this.model) return;
+    { const n = performance.now(); this.tickDefuse(Math.min(0.05, (n - (this._dfT || n)) / 1000)); this._dfT = n; }
     // IMPORTANTE: com autoClear ligado, o 2º render APAGAVA o mundo (só a arma sobrava = tela preta em 1ª pessoa)
     const ac = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(this.scene, this.camera); renderer.autoClear = ac;
   }

@@ -10,7 +10,7 @@ export const MORE_REGULAR = [
   G('coyote', 'COYOTE .357', 'Revólver magnum', 'Pistolas', 'pistol', 'secondary', 0.26, 'Seis tiros pesados de cano longo. Cada bala conta, e o coice é de verdade.', S(70, 40, 110, 400, 150, 6, 0.8, 0.85, 0.8, 300, 2.4), { semi: true, cd: 0.4, big: true }),
   G('bulldog', 'BULLDOG-12', 'Escopeta semiautomática curta', 'Escopetas', 'shotgun', 'primary', 0.8, 'Cano curto, tiro rápido e cartucheira de 8: ótima para limpar cantos.', S(12, 2, 30, 100, 220, 8, 0.75, 0.72, 0.5, 260, 2.9, 9), { semi: true, cd: 0.27, big: true, pel: 9, shell: 1 }),
   G('ripper', 'RIPPER LMG', 'Metralhadora leve', 'Pesadas', 'lmg', 'primary', 1.05, 'Cinta de 150 balas e bipé: pesada de carregar, impossível de ignorar.', S(31, 17, 400, 1100, 750, 150, 0.6, 0.35, 0.6, 380, 5.6), { cd: 0.08, big: true }),
-  G('longbow', 'LONGBOW DMR', 'Rifle de precisão semiautomático', 'Precisão', 'sniper', 'primary', 1.1, 'Atirador designado: tiros seguidos de longe, sem a lentidão do ferrolho.', S(62, 40, 520, 1400, 200, 15, 0.55, 0.55, 0.94, 300, 2.6), { semi: true, cd: 0.3, big: true }),
+  G('longbow', 'LONGBOW DMR', 'Fuzil de precisão semiautomático', 'Precisão', 'sniper', 'primary', 1.1, 'Atirador designado: tiros seguidos de longe, sem a lentidão do ferrolho.', S(62, 40, 520, 1400, 200, 15, 0.55, 0.55, 0.94, 300, 2.6), { semi: true, cd: 0.3, big: true }),
   G('volt', 'VOLT-3', 'Pistola de pulso', 'Pistolas', 'pistol', 'secondary', 0.24, 'Dispara pulsos azuis quase silenciosos. Pente de 18 e recarga rápida.', S(36, 28, 120, 300, 380, 18, 0.25, 0.9, 0.85, 40, 1.6), { semi: true, cd: 0.16, col: 0x42d8ed, tr: 0x42d8ed })
 ];
 export const MORE_LEVELS = { lynx: 5, phantom: 31, badger: 12, coyote: 16, bulldog: 19, ripper: 40, longbow: 44, volt: 25 };
@@ -46,7 +46,7 @@ export const EVT_GUNS = [
   // ---- República (novembro) ----
   G('mosquete', 'MOSQUETE REPUBLICANO', 'Mosquete histórico', 'Precisão', 'sniper', 'primary', 1.3, 'Um tiro só, muita fumaça e coronha de jacarandá: arma de marechal. Comemorativa da República.', S(125, 80, 420, 1000, 25, 1, 0.9, 0.5, 0.9, 480, 4.2), { semi: true, big: true, cd: 1.6, col: 0xffd84a }, { evt: 'evt11' }),
   // ---- Natal (dezembro) ----
-  G('santa', 'SANTA SNIPER', 'Rifle de ferrolho natalino', 'Precisão', 'sniper', 'primary', 1.2, 'Sniper do Noel, edição comemorativa: cano listrado de bengala doce, guirlanda no guarda-mão e laço dourado no receptor.', S(105, 65, 700, 1900, 45, 5, 0.8, 0.35, 0.98, 450, 3.4), { semi: true, big: true, cd: 1.1, tr: 0xff4a4a, col: 0xffd060 }, { evt: 'evt12' }),
+  G('santa', 'SANTA SNIPER', 'Fuzil de ferrolho natalino', 'Precisão', 'sniper', 'primary', 1.2, 'Sniper do Noel, edição comemorativa: cano listrado de bengala doce, guirlanda no guarda-mão e laço dourado no receptor.', S(105, 65, 700, 1900, 45, 5, 0.8, 0.35, 0.98, 450, 3.4), { semi: true, big: true, cd: 1.1, tr: 0xff4a4a, col: 0xffd060 }, { evt: 'evt12' }),
   G('natalina', 'PISTOLA NATALINA', 'Pistola de bengala doce', 'Pistolas', 'pistol', 'secondary', 0.24, 'Cabo de bengala doce, laço e uma bolinha de Natal no cano. Comemorativa do Natal.', S(32, 18, 60, 230, 500, 14, 0.3, 0.94, 0.76, 120, 1.4), { semi: true, cd: 0.12, col: 0xff4a4a, tr: 0xffffff }, { evt: 'evt12' }),
   G('presente', 'LANÇA-PRESENTES', 'Lançador de presentes', 'Lança-foguetes', 'launcher', 'primary', 1.15, 'Dispara caixas de presente com laço que explodem de surpresa. Comemorativa do Natal.', S(135, 70, 290, 780, 45, 2, 0.7, 0.45, 0.72, 520, 3.5), R({ cd: 1.2, col: 0xe8222e, tr: 0x3dd16a }), { evt: 'evt12' })
 ];

@@ -1359,6 +1359,12 @@ function ik0(arm,fore,sd,T3){ // braço de 2 ossos: leva o PULSO até o ponto da
  {const k=sd>0?'L':'R',W=rig.weps&&rig.weps[0],hs=W&&W.hs,body=!!(hs&&hs.mode==='body'&&W.supSd===k),kk2=body?hs.k:0,cf=W&&W.cfg&&W.cfg[k],r=((globalThis.__HR&&globalThis.__HR[k]!=null)?globalThis.__HR[k]:HROLL.L*kk2)+(cf?cf.r:0);if(r)fore.quaternion.multiply(_rq2.setFromAxisAngle(_ay,r));const wb=rig['w'+k];if(wb){const t=(globalThis.__WR&&globalThis.__WR[k])||[WRIST.L[0]*kk2,WRIST.L[1]*kk2,WRIST.L[2]*kk2];wb.rotation.set(t[0]+(cf?cf.w[0]:0),t[1]+(cf?cf.w[1]:0),t[2]+(cf?cf.w[2]:0))}}   /* + ajuste do jogador (Configurações › MÃOS) */   /* estilo da mão por arma: 'body' (sem pente) = palma para cima + inclinada; 'mag' (segura o pente), pistola e duplas = mão normal */   /* GIRO DA MÃO em torno do antebraço: o IK só aponta o antebraço; sem isto a palma ficava virada para qualquer lado em vez de abraçar a arma */
 }
 const cur={};let ph=0,crouch=0,lkS=0,lkP=0,bobK=0;
+let PLK=null,DEF=false,WRM=null,WRD=0;const _kw=new THREE.Vector3(),_qin=new THREE.Quaternion(),_vup=new THREE.Vector3(0,1,0);
+/* depois de TODAS as poses: PLANTAR = os dedos tocam o teclado da própria C4 (cinemática inversa até a bomba na outra mão); DESARMAR = arma guardada e as duas mãos na bomba no chão */
+function postPose(){const W=rig.weps&&rig.weps[0];
+   if(PLK&&W&&W.hand){const ha=rig['a'+(W.side==='L'?'L':'R')];if(ha)ha.quaternion.premultiply(_qin.setFromAxisAngle(_vup,-Math.sign(ha.position.x)*.5*PLK.up*(1-PLK.lo)));}   /* o braço que segura traz a C4 para a FRENTE DO PEITO (giro no eixo vertical: a bomba continua nivelada) */
+   if(PLK&&W&&W.hand&&PLK.ty>.05){const sd=W.side==='L'?'L':'R',os=sd==='R'?'L':'R',oa=rig['a'+os],of=rig['f'+os];const m=W.g;let kp=null;m.traverse(o=>{if(!kp&&o.userData&&o.userData.keypad)kp=o});if(kp&&oa&&of){root.updateMatrixWorld(true);const k=kp.userData.keypad,dig=Math.floor(PLK.q*26)%3;_kw.set(k.x+(dig-1)*.014,k.y,k.z+((Math.floor(PLK.q*13)%3)-1)*.012);kp.localToWorld(_kw);oa.parent.worldToLocal(_kw);const tap=Math.abs(Math.sin(PLK.q*Math.PI*52));_kw.y+=.012+.03*tap;_kw.z-=.045;_kw.x+=(os==='L'?-1:1)*.012;ik(oa,of,os==='L'?1:-1,_kw);const wb=rig['w'+os];if(wb){WRM=wb;WRD=(os==='L'?-1:1)*1.1*PLK.ty;wb.rotation.z+=WRD;}}}   /* o punho dobra: os DEDOS descem sobre o teclado */
+   if(DEF){for(const w of rig.weps)w.g.visible=false;const H=S.height||1,t=performance.now()*.001;rig.spine.rotation.x+=.62;rig.head.rotation.x+=.1;root.updateMatrixWorld(true);for(const[s2,sx]of[['L',-1],['R',1]]){const a2=rig['a'+s2],f2=rig['f'+s2];if(!a2||!f2)continue;const lx=Math.sign(a2.position.x)||sx,w1=Math.sin(t*9+(sx>0?2.1:0));_kw.set(lx*(.085+.02*w1),.11*H+.03*Math.abs(Math.sin(t*13+(sx>0?1:0))),.4+.018*w1);root.localToWorld(_kw);a2.parent.worldToLocal(_kw);ik(a2,f2,s2==='L'?1:-1,_kw)}}}   /* alvo no CHÃO à frente do corpo (espaço do personagem, não do tronco) */
 function animate(dt,spd,sgn,pitch,air){
  if(rig.fx&&rig.fx.length){const ft=performance.now()/1000;for(const f of rig.fx)f(ft)}   // partes animadas das skins vivas
  if(rig.neon){const tn=performance.now()/1000;rig.neon.forEach((m,i)=>m.opacity=((i===rig.neon.length-1&&rig.neon.length>1?.42:.78)+.2*Math.sin(tn*3+i*1.7))*NEONK)}
@@ -1377,7 +1383,7 @@ function animate(dt,spd,sgn,pitch,air){
  set(rig.aL,cur.aL,w*aw*1.3);set(rig.aR,cur.aR,-w*aw*1.3);for(const A of [rig.aL,rig.aR]){A.scale.setScalar(1);if(A.userData.p0)A.position.copy(A.userData.p0)}for(const k of ['wL','wR'])if(rig[k])rig[k].rotation.set(0,0,0);
  set(rig.fL,cur.fL,-Math.abs(w)*.5*aw);set(rig.fR,cur.fR,-Math.abs(w)*.5*aw);
  // golpe corpo a corpo (soco/facada/coronhada): progresso 0..1 e deslocamento da mão em 3ª pessoa (frente do rig = +Z)
- let swp=-1,swk='';if(SW){SW.t+=dt/SW.dur;if(SW.t>=1)SW=null;else{swp=SW.t;swk=SW.k}}
+ if(WRM){WRM.rotation.z-=WRD;WRM=null;}let swp=-1,swk='';PLK=null;if(SW){SW.t+=dt/SW.dur;if(SW.t>=1)SW=null;else{swp=SW.t;swk=SW.k}}
  const sws=swp>=0?Math.sin(Math.PI*swp):0,swe=swp>=0?Math.sin(Math.PI*Math.min(1,swp*1.6)):0;
  if(swp>=0&&swk==='pour'){const e=Math.sin(Math.PI*Math.min(1,swp*5))*(swp<.9?1:Math.max(0,(1-swp)*10));rig.spine.rotation.x+=.5*e;rig.head.rotation.x+=.2*e;if(!rig.weps.length){rig.aR.rotation.x-=1.25*e;rig.aL.rotation.x-=.9*e;rig.fR.rotation.x=-.6*e;rig.fL.rotation.x=-.5*e}}   // abastecer: tronco inclinado, braços à frente segurando o galão
  if(rig.fists&&!rig.weps.length){{const r=Math.min(1,spd/3.2),ws=Math.min(1,spd/1.4);for(const s2 of ['L','R']){const a2=rig['a'+s2],f2=rig['f'+s2],g2=s2==='R'?1:-1,sw=Math.sin(ph)*(s2==='R'?1:-1);a2.rotation.set(rad(-36)*(1-.8*ws)+sw*(.3*ws+.55*r),0,g2*rad(-10));f2.rotation.set(rad(-118)+r*rad(24),0,0)}}}   // parado = guarda de boxe; andando os braços balançam; correndo bombeiam com o cotovelo dobrado   // GUARDA DE BOXE: os dois punhos fechados perto do queixo, cotovelos dobrados
@@ -1401,7 +1407,7 @@ function animate(dt,spd,sgn,pitch,air){
      d=cv(hv?-1.5:-1.9,hv?.8:.9);ar.rotation.x+=d;fo.rotation.x+=cv(-.5,.4);t=cv(-.4,.5)*sg;wr=cv(.8,1.6);rig.spine.rotation.x+=cv(-.12,.3);ar.rotation.z+=sg*cv(-.15,.25);}
     else if(k==='slashU'){const cv=(wv,sv)=>q<.25?wv*sm(q/.25):q<.62?wv+(sv-wv)*sm((q-.25)/.37):sv*(1-sm((q-.62)/.38));   // recolhe para baixo/fora e sobe cortando para dentro
      ar.rotation.x+=cv(.55,-1.25);fo.rotation.x+=cv(.3,-.35);ar.rotation.z+=sg*cv(.5,-.9);t=cv(.45,-.6)*sg;wr=cv(.6,2.1);}
-    else if(k==='plant'){const up=sm(q/.14)*(1-sm((q-.86)/.14)),ty=up*Math.max(0,Math.min(1,(q-.14)/.1))*(1-sm((q-.84)/.06)),lo=sm((q-.82)/.18);   // PLANTAR: ergue a bomba, digita o código com a outra mão por todo o tempo e, no fim, abaixa e solta
+    else if(k==='plant'){const up=sm(q/.14)*(1-sm((q-.86)/.14)),ty=up*Math.max(0,Math.min(1,(q-.14)/.1))*(1-sm((q-.84)/.06)),lo=sm((q-.82)/.18);PLK={up,ty,lo,q};   // PLANTAR: ergue a bomba, digita o código com a outra mão por todo o tempo e, no fim, abaixa e solta
      ar.rotation.x+=-.12*up+.9*lo;fo.rotation.x+=-.1*up+.3*lo;oa.rotation.set(-1.18*up+.5*lo,0,-sg*.22*up);of.rotation.set(-1.05*up+.45*lo+.2*ty*Math.sin(q*95),0,0);rig.spine.rotation.x+=.3*lo+.06*up;}
     else if(k==='saw'){const e=Math.sin(Math.PI*Math.min(1,q*1.2)),v=Math.sin(q*Math.PI*14)*e;ar.rotation.x+=-.45*e;fo.rotation.x+=-.25*e+.05*v;ar.rotation.z+=sg*.05*v;t=sg*.35*Math.sin(q*Math.PI*3)*e;rig.spine.rotation.x+=.1*e;}   // motosserra: empurra à frente e serra de lado a lado, vibrando
     else{const dg=k==='slashD'?1:0,a=sm(q/.3),b=sm((q-.3)/.3),c=sm((q-.62)/.38);d=-.75*a+1.55*b*(1-c);ar.rotation.x+=d;fo.rotation.x+=-.3*a*(1-b)+.25*b*(1-c);ar.rotation.z+=sg*(-.55*a+1.1*b*(1-c))*(dg?1.4:.6);t=(-.4*a+.9*b*(1-c))*sg;wr=1.1*b*(1-c);}
@@ -1426,6 +1432,7 @@ function animate(dt,spd,sgn,pitch,air){
   if(w.ix){const q=w.ix;w.g.position.y+=q[0];w.g.position.z+=q[1];w.g.rotation.x+=q[2];w.g.rotation.y+=q[3];w.g.rotation.z+=q[4]}   // INSPECIONAR (arma de fogo): a arma inteira (e as mãos junto) sobe, gira e vai para perto do rosto
   for(const [sd,gp0] of w.grips){const cf=w.cfg&&w.cfg[sd],gp=cf?[gp0[0]+cf.p[0],gp0[1]+cf.p[1],gp0[2]+cf.p[2]]:gp0;ik(rig['a'+sd],rig['f'+sd],sd==='L'?1:-1,(w.recM?_t.set(gp[0],gp[1],gp[2]).applyMatrix4(w.recM):_t.set(gp[0],gp[1],gp[2])).applyQuaternion(w.g.quaternion).add(w.g.position).clone())}
  }
+ postPose();
 }
 
 // ---------- teste de movimento ----------
@@ -1439,6 +1446,7 @@ return {
   get rig() { return rig; }, rebuild() { build(); }, animate, ik, ik0,
   swing(k,dur,t0){SW={t:(t0||0),k,dur,n:(SW?SW.n:0)+1};},
   endSwing(k){if(SW&&(!k||SW.k===k))SW=null;},
+  setDefuse(v){DEF=!!v;if(!v)for(const w of rig.weps)w.g.visible=true;},
   setFists(on){rig.fists=!!on;for(const k of ['L','R']){const m=rig.hm&&rig.hm[k];if(!m)continue;m.geometry=on?fistGeom(m.userData.sd):m.userData.open}},   // PUNHOS: mãos fechadas de verdade + guarda de boxe; o soco estica o braço de fato
   setCrouch(v) { crouch = v; }
 };

@@ -20,6 +20,9 @@ Object.assign(MELEE, EVT_MELEE);   // armas brancas de EVENTO (visíveis para to
 // ALCANCE REAL: antes era medido do olho até a superfície e passava de 2 m (acertava de longe). Agora ~2/3 disso: só acerta o que a lâmina realmente alcança.
 for (const m of Object.values(MELEE)) m.range = Math.round(m.range * 0.68 * 100) / 100;
 export const MELEE_IDS = Object.keys(MELEE);
+/** MULTIPLICADOR DO BOTÃO DIREITO (golpe forte) de uma arma branca: o do ADMIN, se houver; punhos 2×; as demais o padrão do jogo */
+export const heavyMul = (id, def, dflt = 1.5) => def?.heavyK ?? MELEE[id]?.hk ?? (id === 'fists' ? 2 : dflt);
+export const heavyDmg = (id, def, dflt) => Math.round((def?.dmg ?? MELEE[id]?.dmg ?? 0) * heavyMul(id, def, dflt));
 
 /** INSTANTE DO CONTATO de cada golpe: fração da animação (0..1) em que a lâmina/cabeça da arma está À FRENTE do personagem. O dano e o som do golpe acontecem NESSE instante (não no começo do movimento). */
 export const STRIKE_FRAC = { stab: 0.53, slash: 0.5, slashD: 0.52, slashU: 0.58, chop: 0.58, heavy: 0.58, butt: 0.45, punch: 0.45, punchH: 0.5, saw: 0.35 };
