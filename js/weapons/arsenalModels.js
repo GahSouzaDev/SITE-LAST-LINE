@@ -83,11 +83,13 @@ function pist(o){const g=new THREE.Group(),L=o.L||1,c=o.c,r=-.4*L,fr=.6*L;
   for(const sd of[-1,1]){bx(.13,.38,.01,[r+.1,-.35,sd*.079],bk,[0,0,-.15]);for(let i=0;i<5;i++)bx(.11,.008,.012,[r+.1-i*.012,-.2-i*.07,sd*.08],MT.steel,[0,0,-.15])}
   bx(.02,.07,.02,[.13,-.18,0],MT.steel,[0,0,.25]);bx(.02,.02,.1,[fr-.02,.115,0],MT.steel)}
  return fin(g)}
+// ALÇA E MASSA DOS REVÓLVERES: o cão fica BAIXO (antes subia até a linha de mira e tapava a massa), alça com entalhe aberto e massa alta com ponta dourada acima do tambor
+function revIrons(g,xr,xf,yS,m){for(const s of[-1,1])B(g,[.05,.065,.028],[xr,yS-.0325,s*.048],m);B(g,[.07,.03,.124],[xr,.125,0],m);B(g,[.07,yS-.065,.042],[xf,(yS+.04)/2,0],MT.black);B(g,[.045,.022,.044],[xf,yS-.011,0],MT.gold);eyeA(g,xr-.5,yS,0,{k:'iron',fov:[32],n:['Ferro · alça e massa']})}
 function rev(o){const g=new THREE.Group(),m=o.m,bl=o.bl;
  B(g,[.62,.26,.15],[-.05,0,0],m);const dg=new THREE.Group();dg.position.set(.12,0,0);dg.userData.role='drum';g.add(dg);C(dg,.14,.14,.4,[0,0,0],m,12);for(let i=0;i<6;i++){const a=i*Math.PI/3;C(dg,.03,.03,.42,[0,Math.cos(a)*.085,Math.sin(a)*.085],MT.black,8)}
  C(g,.05,.05,bl,[.3+bl/2,0,0],m,12);B(g,[bl,.03,.04],[.3+bl/2,.06,0],m);B(g,[bl*.6,.07,.07],[.3+bl*.3,-.07,0],m);
- P(g,[[-.34,-.1],[-.14,-.1],[-.2,-.58],[-.5,-.5]],.16,MT.wood);B(g,[.05,.12,.03],[-.36,.13,0],m,[0,0,.5]);B(g,[.3,.025,.1],[-.1,-.2,0],m);
- mz(g,tipFx(g,.3+bl,OV.tip||'none',.05));{const gp=new THREE.Object3D();gp.position.set(.28,0,0);g.add(gp);g.userData.gap=gp}{const op=OV.op||'irons';if(op==='irons')irons(g,-.32,.3+bl-.05,.19,m);else optic(g,-.02,.3,op)}return fin(g)}
+ P(g,[[-.34,-.1],[-.14,-.1],[-.2,-.58],[-.5,-.5]],.16,MT.wood);B(g,[.05,.09,.03],[-.385,.07,0],m,[0,0,.5]);B(g,[.3,.025,.1],[-.1,-.2,0],m);
+ mz(g,tipFx(g,.3+bl,OV.tip||'none',.05));{const gp=new THREE.Object3D();gp.position.set(.28,0,0);g.add(gp);g.userData.gap=gp}{const op=OV.op||'irons';if(op==='irons')revIrons(g,-.32,.3+bl-.05,.19,m);else optic(g,-.02,.3,op)}return fin(g)}
 function shot(db){const g=new THREE.Group(),m=MT.steel,s=MT.wood;
  B(g,[.85,.26,db?.2:.17],[0,-.03,0],MT.blued);P(g,[[-.34,-.1],[-.14,-.1],[-.2,-.58],[-.5,-.5]],.16,s);P(g,[[-.4,.1],[-.4,-.16],[-1.2,-.34],[-1.25,.04]],.16,s);B(g,[.05,.4,.17],[-1.24,-.15,0],MT.rubber,[0,0,.12]);B(g,[.3,.025,.11],[-.1,-.2,0],MT.blued);
  if(db){for(const z of[-1,1]){C(g,.05,.05,1.4,[1.1,0,z*.05],m,12);mz(g,tipFx(g,1.8,OV.tip||'none',.04,0,z*.05),0,z*.05)}B(g,[1.4,.025,.1],[1.1,.07,0],m);B(g,[.5,.12,.2],[.55,-.1,0],s);{const op=OV.op||'irons';if(op==='irons')irons(g,-.3,1.75,.19);else optic(g,.1,.3,op)}}

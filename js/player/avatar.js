@@ -55,6 +55,8 @@ function handRef(id, side) {
   } catch (e) { r = null; }
   if (REFC.size > 400) REFC.clear(); REFC.set(key, r); return r;
 }
+/** tela de carregamento: calcula ANTES a referência das mãos de uma arma de fogo (feita na 1ª aparição dela em 3ª pessoa, travava o meio da partida) */
+export function warmHandRef(id, side) { if (ITEMS[id]?.gun && BUILD[id]) handRef(id, side); }
 const wkey = (k) => { const c = ARSENAL_BY_ID[k]?.cls; if (k === 'piranha') return 'pistol'; if (k === 'extinguisher' || k === 'nailgun' || k === 'torch') return 'smg'; return /^(pistol|deagle|revolver)$/.test(k) || (c === 'pistol' && !k.startsWith('dual')) ? 'pistol' : /^(smg|pdw|px90|dualsmg|dualpistol|dualrev)$/.test(k) || c === 'smg' ? 'smg' : /^(lmg|m60)$/.test(k) || c === 'lmg' ? 'lmg' : 'rifle'; };   // pela CLASSE da arma: toda pistola/SMG/metralhadora é segurada do jeito certo
 
 // INCLINAÇÃO DA ARMA BRANCA NA MÃO (rad; ~1,2 = lâmina para CIMA a 90° do antebraço, ~2,0 = lâmina PARA A FRENTE): NO JOGO toda arma branca aponta para a frente, empunhada pelo cabo (faca, espada, machado, lança, motosserra)
@@ -119,7 +121,7 @@ export class Avatar {
   applyFP() {
     const keep = new Set(), rig = this.char.rig;
     for (const g of this.fp === 2 ? [this.holder] : [rig.aL, rig.aR, this.holder]) g?.traverse((o) => keep.add(o));
-    this.group.traverse((o) => { if (o.isMesh) o.visible = o.userData.isOutline ? false : (!this.fp || keep.has(o) || (this.fp === 1 && !!o.userData.fp)); else if (o.isPoints) o.visible = !this.fp; });   // peças fundidas do corpo carregam a marca 'fp' (braços); brilho neon (pontos) some na 1ª pessoa
+    this.group.traverse((o) => { if (o.isMesh) o.visible = o.userData.isOutline ? false : (!this.fp || (!o.userData.noFP && (keep.has(o) || (this.fp === 1 && !!o.userData.fp)))); else if (o.isPoints) o.visible = !this.fp; });   // peças fundidas do corpo carregam a marca 'fp' (braços); brilho neon (pontos) some na 1ª pessoa
   }
   setDead(on) { if (on && !this.dead) { const r = Math.random(); this.fdir = r < 0.4 ? 'f' : r < 0.75 ? 'b' : (r < 0.88 ? 'l' : 'r'); } this.dead = on; }
   // direção do CANO no mundo (para alinhar o cano com a visão ao mirar, como o ADS do base.html)

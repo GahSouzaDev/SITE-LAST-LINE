@@ -31,11 +31,21 @@ function handGeoT(sd,B,LOW,fist=false){   // geometria da mão (palma + dedos + 
 const HANDG={},FISTG={};const fistGeom=(sd)=>{const k=sd>0?'L':'R';return FISTG[k]||(FISTG[k]=handGeoT(sd,1,false,true))};   // geometria COMPARTILHADA (uma por lado): cada mão da 1ª pessoa é 1 desenho só, sem criar malha nova a cada troca de arma
 // A MESMA mão do personagem para a 1ª pessoa (sd=+1 esquerda, -1 direita); referencial do ANTEBRAÇO: pulso em (0,0,0), mão em -Y, eixo do punho = Z (polegar do lado +Z), dedos fecham para dentro. Gire o mesh em Y por -sd*PI/2.
 export function handMesh(sd,mat,fist=false){const k=sd>0?'L':'R',C=fist?FISTG:HANDG;const m=new THREE.Mesh(C[k]||(C[k]=handGeoT(sd,1,false,fist)),mat);m.userData.shared=true;m.castShadow=false;return m}
+// 1ª PESSOA SEM TRALHA NA MIRA: o que a skin pendura no braço e SAI do contorno dele (garras, chamas, cajado, lança, escudo, gancho, luva...) fica só no corpo visto pelos outros.
+// Pulseiras e faixas rentes ao braço continuam. A medida é no referencial do osso: o braço vai de y=0 até o pulso (-0,29) com ~5 cm de raio.
+const _hb=new THREE.Box3(),_hm=new THREE.Matrix4(),_hi=new THREE.Matrix4();
+export function hideInFP(bone,from=0){
+ bone.updateMatrixWorld(true);_hi.copy(bone.matrixWorld).invert();
+ for(const it of bone.children.slice(from)){const box=new THREE.Box3();
+  it.traverse(m=>{if(!m.isMesh)return;if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();box.union(_hb.copy(m.geometry.boundingBox).applyMatrix4(_hm.multiplyMatrices(_hi,m.matrixWorld)))});
+  if(box.isEmpty())continue;
+  if(box.min.y<-.315||box.max.y>.1||Math.max(-box.min.x,box.max.x,-box.min.z,box.max.z)>.095)it.traverse(m=>{m.userData.noFP=true})}
+}
 export function createCharacter(initial = {}) {
 const rad = (d) => d * Math.PI / 180, clamp = THREE.MathUtils.clamp, T = Math.PI, K = 1 / 0.3;
 const WPS = { on: false };
 const applyFP = () => {}, fpOn = () => false;
-const tagFP=()=>{for(const a of [rig.aL,rig.aR])a&&a.traverse(m=>{if(m.isMesh)m.userData.fp=true})};   // braços = visíveis na 1ª pessoa   // do modo de teste do criador (não usado no jogo)
+const tagFP=()=>{for(const a of [rig.aL,rig.aR])a&&a.traverse(m=>{if(m.isMesh)m.userData.fp=!m.userData.noFP})};   // braços = visíveis na 1ª pessoa   // do modo de teste do criador (não usado no jogo)
 const D={gender:'male',mode:'player',tab:'body',pose:'armed',
  height:1,build:1,shoulders:1,head:1,skin:'#b9805f',eyes:'#4b7a8c',
  hairStyle:'short',hair:'#2a1d18',beard:'none',
@@ -1156,7 +1166,7 @@ if(spc){const lea=M('#4a2e1a',.1,.7),gold=M('#d9a441',.8,.3),wh=M('#eef1f3',.1,.
   ball(fr,.018,[0,0,-.04*B],fM.material,[1,1,.8])}                // cotovelo
   if(SPK==='ze'){const go=M('#d9a441',.9,.25);tatCap(a,.29,.05*B,'up',sd);tatCap(fr,.26,.042*B,'fo',sd);cyl(fr,(sd===1?.047:.046)*B,sd===1?.03:.012,[0,-.215,0],go)}
   if((SPK==='futuro'||SPK==='legado7'||SPK==='c54')){bx(fr,[.012,.2,.012],[0,-.13,.046*B],neon);bx(a,[.012,.2,.012],[0,-.15,.056*B],neon)}
-  armFx(a,fr,sd);
+  { const na=a.children.length,nf=fr.children.length; armFx(a,fr,sd); hideInFP(a,na); hideInFP(fr,nf); }
   { const wr = J(fr, 'w' + n, [0, -.29, 0]); hand(wr, sd, glove, B); }   /* OSSO DE PULSO: a mão gira/inclina sozinha em cima do antebraço (segurar a bomba da escopeta, o guarda-mão...) */
  }
 
@@ -1266,7 +1276,7 @@ function bakeMerge(items){
 function optimize(rt){
  
  const prot=new Set([...(rig.lids||[]).map(l=>l.m),rig.tail].filter(Boolean)),gs=[];
- rt.traverse(o=>{if(o.isMesh&&o.userData.keep)prot.add(o)});   // peças com movimento próprio (detectadas por markMoving) não entram na fusão
+ rt.traverse(o=>{if(o.isMesh&&(o.userData.keep||o.userData.noFP))prot.add(o)});   // peças com movimento próprio (detectadas por markMoving) não entram na fusão
  rt.traverse(g=>{if(g.isGroup||g===rt)gs.push(g)});
  // FASE A: personagem inteiro vira SkinnedMesh (esqueleto = as juntas). 1 malha por material; peças só-cor viram vertex color num material compartilhado.
  {rt.updateMatrixWorld(true);const rb=new THREE.Bone();rt.add(rb);rt.updateMatrixWorld(true);
@@ -1301,7 +1311,7 @@ function optimize(rt){
  for(const g of gs){const by=new Map();
   for(const o of [...g.children]){if(!o.isMesh||o.isSkinnedMesh||prot.has(o)||Array.isArray(o.material)||o.children.length)continue;   // (as malhas esqueléticas da fase A NÃO entram aqui: antes eram fundidas de novo em malha estática sem cor por vértice = peças pretas e paradas, soltas do corpo)
    o.material=lite(o.material);if(o.material.transparent||o.renderOrder)continue;
-   const k=sigM(o.material)+'|'+(o.userData.fp?1:0)+(o.castShadow?1:0);(by.get(k)||by.set(k,[]).get(k)).push(o)}
+   const k=sigM(o.material)+'|'+(o.userData.fp?1:0)+(o.userData.noFP?1:0)+(o.castShadow?1:0);(by.get(k)||by.set(k,[]).get(k)).push(o)}
   for(const list of by.values()){if(list.length<2)continue;
    const cs=list.map(o=>{o.updateMatrix();const c=o.geometry.clone();if(!c.index)c.setIndex(Array.from({length:c.attributes.position.count},(_,i)=>i));for(const a of Object.keys(c.attributes))if(!['position','normal','uv'].includes(a))c.deleteAttribute(a);
     if(!c.attributes.uv)c.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(c.attributes.position.count*2),2));
@@ -1328,11 +1338,11 @@ function mergeStatic(){
  if(LOW||rig.noOpt)return;
  const sig=m=>[m.type,m.color.getHex(),m.metalness,m.roughness,m.emissive?m.emissive.getHex():0,m.emissiveIntensity,m.map?m.map.uuid:0,m.bumpMap?m.bumpMap.uuid:0,m.roughnessMap?m.roughnessMap.uuid:0,m.bumpScale,m.opacity,m.transparent,m.side,m.onBeforeCompile===THREE.Material.prototype.onBeforeCompile?0:1].join('|');
  const groups=new Map();
- root.traverse(o=>{if(!o.isMesh||o.userData.keep||o===rig.tail||!o.parent||o.parent===root||Array.isArray(o.material)||!o.geometry.attributes.uv||!o.geometry.attributes.normal||o.renderOrder)return;const k=o.parent.uuid+'#'+sig(o.material);let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(o)});
+ root.traverse(o=>{if(!o.isMesh||o.userData.keep||o===rig.tail||!o.parent||o.parent===root||Array.isArray(o.material)||!o.geometry.attributes.uv||!o.geometry.attributes.normal||o.renderOrder)return;const k=o.parent.uuid+'#'+(o.userData.noFP?1:0)+sig(o.material);let g=groups.get(k);if(!g)groups.set(k,g=[]);g.push(o)});
  for(const arr of groups.values()){if(arr.length<2)continue;
   const gs=arr.map(o=>{o.updateMatrix();const g=o.geometry.clone();if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));for(const n of Object.keys(g.attributes))if(n!=='position'&&n!=='normal'&&n!=='uv')g.deleteAttribute(n);g.applyMatrix4(o.matrix);return g});
   const mg=mergeGeometries(gs,false);gs.forEach(g=>g.dispose());if(!mg)continue;
-  const m=new THREE.Mesh(mg,arr[0].material);m.castShadow=m.receiveShadow=true;arr[0].parent.add(m);
+  const m=new THREE.Mesh(mg,arr[0].material);m.castShadow=m.receiveShadow=true;if(arr[0].userData.noFP)m.userData.noFP=true;arr[0].parent.add(m);
   for(const o of arr){o.parent.remove(o);o.geometry.dispose()}}}
 
 // ---------- animação (esqueleto fixo, sem reconstruir) ----------

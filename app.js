@@ -30,7 +30,7 @@ const seasonOf = (ts = NOW()) => { const d = new Date(ts - 3 * 3600e3), mi = d.g
 
 /* ============ HERO ============ */
 function slides(id, list) { const box = $(id); box.innerHTML = list.map((s) => `<div style="background-image:url('${s}')"></div>`).join(''); const els = $$('div', box); let i = 0; els[0].classList.add('on'); setInterval(() => { els[i].classList.remove('on'); i = (i + 1) % els.length; els[i].classList.add('on'); }, 6000); }
-slides('#slides', ['img/maps/ilha.jpg', 'img/maps/serra.jpg', 'img/maps/umbra.jpg', 'img/maps/favela.jpg', 'img/maps/lua.jpg', 'img/maps/porto.jpg', 'img/maps/cidade.jpg']); slides('#slides2', ['img/maps/laboratorio.jpg', 'img/maps/montanha-de-gelo.jpg', 'img/maps/deserto.jpg']);
+slides('#slides', ['img/maps/ilha.jpg', 'img/maps/serra.jpg', 'img/maps/umbra.jpg', 'img/maps/favela.jpg', 'img/maps/lua.jpg', 'img/maps/porto.jpg', 'img/maps/luxville.webp']); slides('#slides2', ['img/maps/laboratorio.jpg', 'img/maps/montanha-de-gelo.jpg', 'img/maps/deserto.jpg']);
 $$('[data-count]').forEach((el) => { const to = +el.dataset.count, t0 = performance.now(); const f = (t) => { const k = Math.min(1, (t - t0) / 1300); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))) + (k === 1 && el.dataset.plus ? '+' : ''); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
 
 function phase() { const n = NOW(); return n < PS ? 'pre' : n <= PE ? 'live' : 'post'; }
@@ -115,7 +115,7 @@ addEventListener('resize', closeSub);
 $('#gallery').innerHTML = SH.map(([f, t]) => `<figure class="shot" data-lb="img/shots/${f}.jpg">${img('img/shots/' + f + '.jpg', t, 'loading="lazy"')}<span>${t}</span></figure>`).join('');
 
 /* ============ MAPAS ============ */
-let mapSel = D.maps.find((m) => m.id === 'ilha') || D.maps[0], szSel = 'Todos';
+let mapSel = D.maps.find((m) => m.id === 'luxville') || D.maps[0], szSel = 'Todos';
 function showMap(m) { mapSel = m; $('#mapview').dataset.lb = 'img/maps/' + m.i; $('#mapview').innerHTML = `${img('img/maps/' + m.i, m.n)}<div class="mv"><h3>${esc(m.n)}</h3><p>${esc(m.d)}</p><div class="chips"><span class="chip">Tamanho <b>${esc(m.s)}</b></span><span class="chip">Até <b>${m.p} jogadores</b></span></div></div>`; $$('#thumbs .th').forEach((t) => t.classList.toggle('sel', t.dataset.id === m.id)); }
 function renderThumbs() { const list = D.maps.filter((m) => szSel === 'Todos' || m.s === szSel); $('#thumbs').innerHTML = list.map((m) => `<button class="th" data-id="${m.id}">${img('img/maps/' + m.i, m.n, 'loading="lazy"')}<span>${esc(m.n)}</span></button>`).join(''); $('#thumbs').onclick = (e) => { const t = e.target.closest('.th'); if (t) showMap(D.maps.find((m) => m.id === t.dataset.id)); }; showMap(mapSel); }
 const sizes = ['Todos', ...new Set(D.maps.map((m) => m.s))];
