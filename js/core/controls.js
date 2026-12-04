@@ -21,7 +21,6 @@ export const ACTIONS = [
   { id: 'special', name: 'Bomba especial: fumaça / luz / mina (5: vai e volta)', cat: 'Armas', def: ['Digit5'] },
   { id: 'grenade', name: 'Granada (4: vai e volta) · Caçador: rastreador · Presa: sentido', cat: 'Armas', def: ['Digit4'] },
   { id: 'ping', name: 'Marcar ponto para o esquadrão (ping) · Caçador: plantar SENSOR no chão', cat: 'Equipamento', def: ['KeyZ'] },
-  { id: 'unstuck', name: 'Estou preso (volta ao último ponto seguro)', cat: 'Equipamento', def: ['KeyU'] },
   { id: 'heal', name: 'Usar cura (Battle Royale)', cat: 'Equipamento', def: ['KeyH'] },
   { id: 'build', name: 'Construir barricada / palete de madeira (gasta 2)', cat: 'Equipamento', def: ['KeyN'] },
   { id: 'drop', name: 'Largar o item da mão (G)', cat: 'Armas', def: ['KeyG'] },
