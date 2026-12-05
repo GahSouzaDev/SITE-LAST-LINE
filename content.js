@@ -8,9 +8,9 @@ const EV = [
   ['2027-02', 'Carnaval', 'Confete e Serpentina', 'A folia chegou ao parque de diversões.', 'Parque de Diversões', 8],
   ['2027-03', 'Dia do Circo', 'Grande Circo', 'Respeitável público: listras vermelhas e brancas.', 'Parque de Diversões', 8],
   ['2027-04', 'Páscoa', 'Ovo de Páscoa', 'Chocolate, laços e cores de Páscoa, com o Coelhinho.', 'Floresta', 8],
-  ['2027-05', 'Florista', 'Pele de Flores', 'A beleza também é força: flores, coroa e mochila floral.', 'Poeirão', 8],
+  ['2027-05', 'Florista', 'Pele de Flores', 'A beleza também é força: flores, coroa e mochila floral.', 'Bazar', 8],
   ['2027-06', 'Festa Junina', 'Arraiá', 'Xadrez junino, fogueira e bandeirinhas.', 'Piscina', 8],
-  ['2027-07', 'Férias de Julho', 'Verão no Litoral', 'Sol e areia dourada.', 'Poeirão', 8],
+  ['2027-07', 'Férias de Julho', 'Verão no Litoral', 'Sol e areia dourada.', 'Bazar', 8],
   ['2027-08', 'Folclore Brasileiro', 'Lenda da Mata', 'Curupira, Iara e Saci: o Brasil das lendas.', 'Floresta', 8],
   ['2027-09', 'Independência do Brasil', 'Fuzil da Independência', 'Orgulho nas cores do Brasil.', 'Montanha de Gelo', 8]
 ].map(([ym, n, skin, desc, map, goal]) => ({ ym, n, skin, desc, map, goal, img: `img/banners/${ym}.jpg` }));
