@@ -195,3 +195,14 @@ $$('.sh,.panel,.showcase,.gallery,.modes,.story').forEach((e) => e.classList.add
   pay.addEventListener('click', (e) => { if (e.target === pay) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
 })();
+
+// APP PARA WINDOWS: o botão de download só aparece no Windows de computador e some dentro do próprio app; ao clicar, mostra o passo a passo do instalador
+(() => {
+  const ua = navigator.userAgent || '', win = /Windows NT/.test(ua) && !/Mobile|Android/.test(ua), inApp = /LastLineDesktop|Electron/.test(ua);
+  if (!win || inApp) { document.documentElement.classList.add('no-dl'); return; }
+  const m = document.getElementById('dl-modal'); if (!m) return;
+  const close = () => m.classList.add('hidden');
+  document.querySelectorAll('.dl-link').forEach((a) => a.addEventListener('click', () => { setTimeout(() => m.classList.remove('hidden'), 400); }));
+  document.getElementById('dl-x').addEventListener('click', close); m.addEventListener('click', (e) => { if (e.target === m) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+})();
