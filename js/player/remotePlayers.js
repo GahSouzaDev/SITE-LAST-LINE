@@ -9,6 +9,7 @@ import { ITEM_IDS } from '/shared/items.js';
 import { Avatar } from './avatar.js';
 import { audio } from '../audio/audio.js';
 import { Ragdoll, Slide, canRag } from '../effects/ragdoll.js';
+import { settings } from '../core/settings.js';
 
 // Jogadores no mundo: personagem do criador (rig + IK) com a arma de verdade nas mãos. Interpolação ~100 ms.
 const INTERP_DELAY_MS = 90;   // servidor envia a 30 Hz (economia de banda): 90 ms de buffer cobre 2 pacotes (mínimo)
@@ -21,6 +22,26 @@ const HAIRS = ['short', 'crew', 'ponytail', 'bun', 'curly', 'afro', 'mohawk', 'l
 const HAIRCOL = ['#2a1d18', '#111111', '#6b3a1e', '#c9a24a', '#8b2d1a', '#3a3a3a'];
 const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,248,215,1)'); r.addColorStop(0.3, 'rgba(255,240,190,.55)'); r.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a, side: THREE.BackSide, depthTest: true, depthWrite: false });
+/* SILHUETA DO ALIADO ATRÁS DA PAREDE (como no CS): só aparece quando o aliado NÃO está à vista; desenha só os pedaços que estão atrás de algo
+   (depthFunc GreaterDepth). Uma malha só por aliado, seguindo os ossos: 1 desenho a mais por aliado escondido. */
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x3fa3ff, transparent: true, opacity: 0.5, depthWrite: false, depthFunc: THREE.GreaterDepth, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false });
+function allyGhost(e) {
+  const rig = e.av?.char?.rig; if (!rig || !e.av.group) return null;
+  if (e.ghost && e.ghostRig === rig && e.ghost.parent) return e.ghost;
+  if (e.ghost) { e.ghost.parent?.remove(e.ghost); e.ghost.geometry.dispose(); e.ghost = null; }
+  e.ghostRig = rig; const L = []; e.av.group.traverse((o) => { if (o.isSkinnedMesh && !o.userData.isOutline && (o.layers.mask & 1) && !o.material?.transparent) L.push(o); });
+  if (!L.length) return null; const sk = L[0].skeleton, ms = L.filter((o) => o.skeleton === sk && o.geometry.attributes.skinIndex);
+  let nv = 0, ni = 0; for (const o of ms) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+  const P = new Float32Array(nv * 3), SI = new Uint16Array(nv * 4), SW = new Float32Array(nv * 4), I = new Uint32Array(ni); let v0 = 0, i0 = 0;
+  for (const o of ms) { const g = o.geometry, pa = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = pa.count;
+    for (let k = 0; k < n; k++) { P[(v0 + k) * 3] = pa.getX(k); P[(v0 + k) * 3 + 1] = pa.getY(k); P[(v0 + k) * 3 + 2] = pa.getZ(k); for (let c = 0; c < 4; c++) { SI[(v0 + k) * 4 + c] = si.getComponent(k, c); SW[(v0 + k) * 4 + c] = sw.getComponent(k, c); } }
+    if (g.index) { const ix = g.index.array; for (let k = 0; k < ix.length; k++) I[i0 + k] = ix[k] + v0; i0 += ix.length; } else { for (let k = 0; k < n; k++) I[i0 + k] = v0 + k; i0 += n; }
+    v0 += n; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('skinIndex', new THREE.BufferAttribute(SI, 4)); geo.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); geo.setIndex(new THREE.BufferAttribute(I, 1));
+  const m = new THREE.SkinnedMesh(geo, ghostMat), o0 = ms[0]; m.position.copy(o0.position); m.quaternion.copy(o0.quaternion); m.scale.copy(o0.scale); m.bind(sk, o0.bindMatrix);
+  m.renderOrder = 20; m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false; m.visible = false; m.userData.isOutline = true; m.userData.ghost = true; o0.parent.add(m);
+  e.ghost = m; return m;
+}
 
 /* CROMA DE TIME dos bichos (Cerco): o dinossauro é o mesmo, mas a cor puxa para o azul (time A) ou o vermelho (time B); materiais clonados para não pintar os outros bichos */
 export function tintTeam(group, team) { const col = new THREE.Color(team === 'A' ? 0x3f7dff : 0xff4a3a); group.traverse((o) => { if (!o.isMesh || !o.material) return; const arr = Array.isArray(o.material), out = (arr ? o.material : [o.material]).map((m) => { if (!m.color || m.userData.tinted) return m; const k = m.clone(); k.color.lerp(col, 0.5); k.userData.tinted = 1; return k; }); o.material = arr ? out : out[0]; }); }
@@ -168,8 +189,8 @@ export class RemotePlayers {
     const fx = -Math.sin(pose.yaw), fz = -Math.cos(pose.yaw), chute = !!(e.fl & 256), spd = chute ? 0 : Math.hypot(vel.x, vel.z);   // de paraquedas: pernas paradas (só mexem quando pisa no chão)
     /* ANIMAÇÃO DO PERSONAGEM LOCAL EM PASSOS FIXOS (≤ 1/120 s): braços, mãos, arma e recuo avançam em pequenos passos iguais, qualquer que seja o FPS. Com 1 passo grande por quadro, cada parte (recuo, mãos, balanço) dava um salto diferente
        quando o FPS caía → a arma e a mão pareciam atualizar em taxas diferentes (fantasma/pulinho). Agora o resultado é o mesmo a 144, 60 ou 25 FPS. */
-    { const arg = { spd, sgn: vel.x * fx + vel.z * fz >= -0.2 ? 1 : -1, pitch, air: !chute && !pose.onGround, crouch: pose.crouch, aiming, sliding: !!pose.sliding, reload: extra.reload || 0, run: !!extra.run }, d = Math.max(0, Math.min(0.1, dt)), steps = Math.max(1, Math.min(8, Math.ceil(d / (1 / 120)))), h = d / steps;
-      for (let i = 0; i < steps; i++) e.av.update(h, arg); }
+    { const arg = { spd, sgn: vel.x * fx + vel.z * fz >= -0.2 ? 1 : -1, lat: spd > 0.05 ? (vel.x * -fz + vel.z * fx) / spd : 0, pitch, air: !chute && !pose.onGround, crouch: pose.crouch, aiming, sliding: !!pose.sliding, reload: extra.reload || 0, run: !!extra.run, fire: !!extra.fire }, d = Math.max(0, Math.min(0.1, dt)), steps = Math.max(1, Math.min(8, Math.ceil(d / (1 / 120)))), h = d / steps;
+      for (let i = 0; i < steps; i++) { arg.fin = i === steps - 1; e.av.update(h, arg); } }
     e.av.setDead(!!extra.dead);
     return e;
   }
@@ -200,7 +221,7 @@ export class RemotePlayers {
   update(now, dt = 0.016) {
     const rt = now - (this.delay ?? INTERP_DELAY_MS);
     for (const e of this.entities.values()) {
-      if (e.replay) { const s = sampleReplay(e.replay.list, e.replay.t()); if (s) { if (e.rd) this.endRag(e); e.deadAt = 0; if (!e.av.isTank) this.setWeapon(e, s.w ?? -1); e.alive = true; e.av.setDead(false); e.group.visible = true; e.group.position.set(s.x, s.y, s.z); const bodyY = (e.av.isTank || e.av.cr) ? s.hy : s.yaw; e.group.rotation.set(0, bodyY, 0); e.pitch = s.pitch; if (e.av.isTank) e.av.setTurret(s.yaw, s.pitch, s.hy); if (e.av.setUpright) e.av.setUpright(false, dt);   /* corpo de pé e na direção certa: encerra o corpo de pano (antes o personagem ficava torto/de lado), o casco/bicho usa a direção do corpo e a torre a da mira */ e.lamp.visible = false; const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), spd = Math.hypot(s.vx || 0, s.vz || 0); e.av.update(dt, { spd, sgn: (s.vx || 0) * fx + (s.vz || 0) * fz >= -0.2 ? 1 : -1, pitch: s.pitch, air: !(s.flags & 2), crouch: !!(s.flags & 1), aiming: e.replay.aim, sliding: !!(s.flags & 16), reload: 0, run: false }); } continue; }
+      if (e.replay) { const s = sampleReplay(e.replay.list, e.replay.t()); if (s) { if (e.rd) this.endRag(e); e.deadAt = 0; if (!e.av.isTank) this.setWeapon(e, s.w ?? -1); e.alive = true; e.av.setDead(false); e.group.visible = true; e.group.position.set(s.x, s.y, s.z); const bodyY = (e.av.isTank || e.av.cr) ? s.hy : s.yaw; e.group.rotation.set(0, bodyY, 0); e.pitch = s.pitch; if (e.av.isTank) e.av.setTurret(s.yaw, s.pitch, s.hy); if (e.av.setUpright) e.av.setUpright(false, dt);   /* corpo de pé e na direção certa: encerra o corpo de pano (antes o personagem ficava torto/de lado), o casco/bicho usa a direção do corpo e a torre a da mira */ e.lamp.visible = false; const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), spd = Math.hypot(s.vx || 0, s.vz || 0); e.av.update(dt, { spd, sgn: (s.vx || 0) * fx + (s.vz || 0) * fz >= -0.2 ? 1 : -1, pitch: s.pitch, air: !(s.flags & 2), crouch: !!(s.flags & 1), aiming: e.replay.aim, sliding: !!(s.flags & 16), reload: 0, run: spd > 5.4, fire: !!(s.ads || s.fc), lat: spd > 0.05 ? ((s.vx || 0) * -fz + (s.vz || 0) * fx) / spd : 0 }); } continue; }
       const b = e.buf; if (!b.length) continue;
       while (b.length > 2 && b[1].t <= rt) b.shift();
       let s;
@@ -216,7 +237,7 @@ export class RemotePlayers {
       const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), chute = !!(e.fl & 256), spd = chute ? 0 : Math.hypot(s.vx || 0, s.vz || 0);   // de paraquedas: pernas paradas
       let ddt = dt; { const cp = this._cp, d2 = cp ? (cp.x - s.x) ** 2 + (cp.z - s.z) ** 2 : 0;   // ANIMAÇÃO POR DISTÂNCIA: longe quase não se vê o esqueleto mexer — perto 100%, médio a cada 3 quadros, muito longe congela
         if (d2 > 150 * 150) continue; if (d2 > 25 * 25) { const div = d2 > 50 * 50 ? 4 : 2; e._ad = (e._ad || 0) + dt; if ((e._af = ((e._af || 0) + 1) % div) !== 0) continue; ddt = e._ad; e._ad = 0; } }   // animação por distância: >25 m a cada 2 quadros, >50 m a cada 4
-      e.av.update(ddt, { spd, sgn: (s.vx || 0) * fx + (s.vz || 0) * fz >= -0.2 ? 1 : -1, pitch: s.pitch, air: !chute && !(s.flags & 2), crouch: !!(s.flags & 1), aiming: now - e.lastShot < 1500, sliding: !!(s.flags & 16), reload: e.rl ? Math.max(0, 1 - (performance.now() - e.rl.t0) / e.rl.tot) : 0, run: spd > 5.4 && now - e.lastShot > 600 });
+      e.av.update(ddt, { spd, sgn: (s.vx || 0) * fx + (s.vz || 0) * fz >= -0.2 ? 1 : -1, lat: spd > 0.05 ? ((s.vx || 0) * -fz + (s.vz || 0) * fx) / spd : 0, pitch: s.pitch, air: !chute && !(s.flags & 2), crouch: !!(s.flags & 1), aiming: now - e.lastShot < 1500, sliding: !!(s.flags & 16), reload: e.rl ? Math.max(0, 1 - (performance.now() - e.rl.t0) / e.rl.tot) : 0, run: spd > 5.4 && now - e.lastShot > 600, fire: now - e.lastShot < 700 });
     }
   }
 
@@ -247,6 +268,11 @@ export class RemotePlayers {
       // NOME E VIDA (configuração da sala): 2 = todos veem nome e vida de todos · 4 = só aliados · 3 = ninguém (aliados continuam com o nome)
       if (!e.sprite && info?.username && (!enemy || level === 2)) { e.nameCol = enemy ? null : ALLY_COL; e.sprite = nameSprite(info.username, enemy ? '#ff4a3d' : e.nameCol, enemy); e.sprite.position.y = labelH(info) + ((info?.dino || info?.tank) ? 1.0 : 0.68); if (info?.dino || info?.tank) e.sprite.scale.multiplyScalar(1.6); e.group.add(e.sprite); }
       if (e.sprite) e.sprite.visible = enemy ? (show && !!e.vis) : alive;
+      if (!enemy) {   // ALIADO escondido atrás da parede: silhueta azul (à vista = nada)
+        const gOn = alive && settings.allyGhost !== false && !info?.companion && !this.huntMode && camera.position.distanceToSquared(e.group.position) < 250 * 250;
+        if (gOn && frame % 3 === ((id % 3) + 3) % 3) { const p = e.group.position; sph.center.set(p.x, p.y + 0.8, p.z); let hid = false; if (fr.intersectsSphere(sph)) { hid = true; for (const h of [1.35, 0.8, 0.3]) { tv.set(p.x, p.y + h, p.z); dv.subVectors(tv, camera.position); const len = dv.length(); dv.normalize(); ray.origin.copy(camera.position); ray.direction.copy(dv); if (!collider.bvh.raycastFirst(ray, THREE.DoubleSide, 0, len - 0.25)) { hid = false; break; } } } e.ahid = hid; }
+        const gh = gOn && e.ahid ? allyGhost(e) : e.ghost; if (gh) gh.visible = gOn && !!e.ahid;
+      }
       if (!enemy) { const nearA = alive && level !== 3 && camera.position.distanceToSquared(e.group.position) < 60 * 60; e.bar.visible = nearA; if (nearA && e.lastHp !== e.hp) { e.lastHp = e.hp; drawDonut(e.barCv, Math.max(0, Math.min(1, (e.hp ?? 100) / (info?.mhp || (info?.companion ? 280 : 100)))), e.nameCol || e.sprite?.userData?.col); e.barTex.needsUpdate = true; } continue; }   // ALIADO: nome (sempre) + vida (níveis 2 e 4)
       const seeBar = this.huntMode && ((this.huntRole === 'hunter' && info?.hrole === 'monster') || (this.huntRole === 'monster' && info?.hrole === 'hunter'));   /* Caçada: o caçador vê a VIDA dos monstros e os monstros veem a do caçador (para saber o dano que estão causando) */
       if (!show || (this.hideNames && !seeBar)) { e.bar.visible = false; e.vis = false; if (e.sprite) e.sprite.visible = false; continue; }

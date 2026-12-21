@@ -36,8 +36,8 @@ export const BALANCE = {
   explosives: {
     // quique BEM menor e rola pouco (antes 0,42 / 0,82)
     frag: { fuse: 2.4, radius: 6, maxDamage: 140, minDamage: 8, knockback: 11, throwSpeed: 17.5, bounce: 0.2, friction: 0.55, count: 2, swapMs: 400, throwDelayMs: 350, cooldownMs: 120 },
-    impact: { fuse: 99, radius: 5, maxDamage: 120, minDamage: 8, knockback: 10, throwSpeed: 19, bounce: 0, friction: 0.4, count: 2, swapMs: 400, throwDelayMs: 350, cooldownMs: 120 },
-    mine: { fuse: 120, radius: 5.5, maxDamage: 170, minDamage: 15, knockback: 14, throwSpeed: 0, bounce: 0, friction: 0.3, count: 1, swapMs: 400, throwDelayMs: 350, cooldownMs: 120 }
+    impact: { fuse: 99, radius: 5, maxDamage: 80, minDamage: 8, knockback: 10, throwSpeed: 19, bounce: 0, friction: 0.4, count: 2, swapMs: 400, throwDelayMs: 350, cooldownMs: 1000 },   // dano máximo 80; 1 s entre uma e outra
+    mine: { fuse: 120, radius: 5.5, maxDamage: 80, minDamage: 15, knockback: 14, throwSpeed: 0, bounce: 0, friction: 0.3, count: 1, swapMs: 400, throwDelayMs: 350, cooldownMs: 120 }
   },
   economy: { startGold: 1500 }
 };

@@ -2,6 +2,7 @@
 // Rig com ossos, IK dos braços, poses, roupas, cabelos e skins especiais. Uma instância por jogador. Metros (1,8 m com height=1).
 import * as THREE from 'three';
 import { dec } from '../core/smooth.js';
+import { applyMotion, mxEnabled } from './motionClips.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { chromaDef } from '../../../shared/chromas.js';
@@ -1347,6 +1348,11 @@ function mergeStatic(){
 
 // ---------- animação (esqueleto fixo, sem reconstruir) ----------
 const _o=new THREE.Vector3(),_v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3(),_v4=new THREE.Vector3(),_v5=new THREE.Vector3(),_g2=new THREE.Quaternion(),_g=new THREE.Quaternion(),_eu=new THREE.Euler(),AX=new THREE.Vector3(1,0,0),WR=[[-.1,.34,.2],[-.07,.575,.17]];
+const _m4=new THREE.Matrix4(),_m5=new THREE.Matrix4(),_q2=new THREE.Quaternion(),_eu2=new THREE.Euler();
+/* TRONCO (no espaço do osso do peito, personagem de 1 m de altura de quadril): [altura, meia-largura, meia-profundidade], medido nos vértices da malha.
+   Serve de "corpo sólido" para a arma e as mãos não atravessarem o peito/barriga (física de mentira, leve: só empurra a arma para a frente). */
+const TORSO=[[-.12,.06,.06],[-.05,.1,.08],[0,.17,.12],[.1,.14,.11],[.2,.16,.09],[.3,.19,.11],[.4,.25,.12],[.5,.26,.08],[.6,.06,.05]];
+function torsoFront(x,y,H){const yy=y/H;if(yy<TORSO[0][0]||yy>TORSO[TORSO.length-1][0])return -9;for(let i=0;i<TORSO.length-1;i++){const a=TORSO[i],b=TORSO[i+1];if(yy<=b[0]){const t=(yy-a[0])/(b[0]-a[0]),rx=(a[1]+(b[1]-a[1])*t)*H,rz=(a[2]+(b[2]-a[2])*t)*H,q=x/rx;return Math.abs(q)>=1?-9:rz*Math.sqrt(1-q*q)}}return -9}
 const WP={rifle:WR,lmg:[[-.1,.32,.2],[-.07,.56,.16]],shotgun:WR,sniper:WR,melee:[[-.17,.5,.3],[-.15,.56,.34]],pistol:[[-.12,.36,.38],[-.06,.585,.38]],smg:[[-.12,.35,.36],[-.06,.575,.36]]};
 let aimT=0,SW=null;const Y_DN=new THREE.Vector3(0,-1,0),_hd=new THREE.Vector3(),_h2=new THREE.Vector3(),_d=new THREE.Vector3(),_p=new THREE.Vector3(),_e=new THREE.Vector3(),_t=new THREE.Vector3(),_q=new THREE.Quaternion();
 const WRIST={L:[.35,0,0],R:[0,0,0]},HROLL={L:Math.PI/2,R:0},_rq2=new THREE.Quaternion(),_ay=new THREE.Vector3(0,1,0);
@@ -1375,7 +1381,7 @@ function postPose(){const W=rig.weps&&rig.weps[0];
    if(PLK&&W&&W.hand){const ha=rig['a'+(W.side==='L'?'L':'R')];if(ha)ha.quaternion.premultiply(_qin.setFromAxisAngle(_vup,-Math.sign(ha.position.x)*.5*PLK.up*(1-PLK.lo)));}   /* o braço que segura traz a C4 para a FRENTE DO PEITO (giro no eixo vertical: a bomba continua nivelada) */
    if(PLK&&W&&W.hand&&PLK.ty>.05){const sd=W.side==='L'?'L':'R',os=sd==='R'?'L':'R',oa=rig['a'+os],of=rig['f'+os];const m=W.g;let kp=null;m.traverse(o=>{if(!kp&&o.userData&&o.userData.keypad)kp=o});if(kp&&oa&&of){root.updateMatrixWorld(true);const k=kp.userData.keypad,dig=Math.floor(PLK.q*26)%3;_kw.set(k.x+(dig-1)*.014,k.y,k.z+((Math.floor(PLK.q*13)%3)-1)*.012);kp.localToWorld(_kw);oa.parent.worldToLocal(_kw);const tap=Math.abs(Math.sin(PLK.q*Math.PI*52));_kw.y+=.012+.03*tap;_kw.z-=.045;_kw.x+=(os==='L'?-1:1)*.012;ik(oa,of,os==='L'?1:-1,_kw);const wb=rig['w'+os];if(wb){WRM=wb;WRD=(os==='L'?-1:1)*1.1*PLK.ty;wb.rotation.z+=WRD;}}}   /* o punho dobra: os DEDOS descem sobre o teclado */
    if(DEF){for(const w of rig.weps)w.g.visible=false;const H=S.height||1,t=performance.now()*.001;rig.spine.rotation.x+=.62;rig.head.rotation.x+=.1;root.updateMatrixWorld(true);for(const[s2,sx]of[['L',-1],['R',1]]){const a2=rig['a'+s2],f2=rig['f'+s2];if(!a2||!f2)continue;const lx=Math.sign(a2.position.x)||sx,w1=Math.sin(t*9+(sx>0?2.1:0));_kw.set(lx*(.085+.02*w1),.11*H+.03*Math.abs(Math.sin(t*13+(sx>0?1:0))),.4+.018*w1);root.localToWorld(_kw);a2.parent.worldToLocal(_kw);ik(a2,f2,s2==='L'?1:-1,_kw)}}}   /* alvo no CHÃO à frente do corpo (espaço do personagem, não do tronco) */
-function animate(dt,spd,sgn,pitch,air){
+function animate(dt,spd,sgn,pitch,air,lat=0,fire=false){
  if(rig.fx&&rig.fx.length){const ft=performance.now()/1000;for(const f of rig.fx)f(ft)}   // partes animadas das skins vivas
  if(rig.neon){const tn=performance.now()/1000;rig.neon.forEach((m,i)=>m.opacity=((i===rig.neon.length-1&&rig.neon.length>1?.42:.78)+.2*Math.sin(tn*3+i*1.7))*NEONK)}
  if(rig.aura){const tt=performance.now()/1000;rig.aura.emissiveIntensity=(1.2+Math.sin(tt*3)*.6)*2.5;if(rig.spark){rig.spark.rotation.y=tt*.9;rig.spark.children.forEach((c,i)=>{c.position.y=.25+((i*.13)%1.4)+Math.sin(tt*2+i)*.06})}}
@@ -1405,6 +1411,8 @@ function animate(dt,spd,sgn,pitch,air){
  rig.sL.rotation.set(Math.max(0,Math.cos(ph))*A*1.2*cw*(mv?1:0)+crouch*1.75+tuck*1.2,0,0);
  rig.sR.rotation.set(Math.max(0,-Math.cos(ph))*A*1.2*cw*(mv?1:0)+crouch*1.75,0,0);
  rig.hips.position.y=rig.hips.userData.y-crouch*.36*S.height+bobK*(1-Math.cos(2*ph))*.5*(armed?.012:.025)*cw;   /* balanço do passo SUAVE (antes era |sin|, com quina a cada passo = 'pulinho'; ligar/desligar também é suavizado) e bem menor com arma na mão */
+ if(rig.weps[0]&&rig.weps[0].type==='dual'){rig.spine.rotation.y=0;rig.head.rotation.y=0}   /* ARMAS DUPLAS: corpo de frente (sem o giro de ombro do fuzil), uma arma de cada lado, centradas na tela também sem mirar */
+ if(mxEnabled&&S.mode!=='zombie'&&(!(swp>=0)||swk==='plant')){const W0=rig.weps&&rig.weps[0],kn=DEF?1:swk==='plant'?(swp<.9?1:0):0;applyMotion(rig,ph,spd,sgn,bobK,!!(W0&&W0.type==='pistol'),crouch,air,dt,lat,kn,fire)}   /* TESTE (?mx=1): pernas/tronco vindos de clipes do Mixamo; braços e mão na arma seguem o sistema de sempre */
  const act=(key==='armed'||key==='aim')&&rig.weps.length>0;aimT+=((key==='aim'?1:0)-aimT)*dec(dt, 10);
  const wsw=w;for(const w of rig.weps){w.g.visible=act;if(!act)continue;
   if(w.hand){const sd=w.side==='L'?'L':'R',sg=sd==='R'?1:-1,ar=rig['a'+sd],fo=rig['f'+sd],oa=rig[sd==='R'?'aL':'aR'],of=rig[sd==='R'?'fL':'fR'],sm=(t)=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
@@ -1430,7 +1438,7 @@ function animate(dt,spd,sgn,pitch,air){
    continue;}
   const pz=WP[w.type],m=(w.side==='L'?-1:1)*(rig.weps.length>1?1.45:1),Hh=S.height;
   w.g.position.set(m*(pz[0][0]+(pz[1][0]-pz[0][0])*aimT),Hh*(pz[0][1]+(pz[1][1]-pz[0][1])*aimT)+(mv?Math.sin(ph*2)*A*.012:br),pz[0][2]+(pz[1][2]-pz[0][2])*aimT-(w.pull||0));if(w.tp&&w.gcfg){w.g.position.x+=w.gcfg.p[0];w.g.position.y+=w.gcfg.p[1];w.g.position.z+=w.gcfg.p[2]}   /* ajuste da ARMA no corpo (admin › Mãos das armas › ARMA): vale em 3ª pessoa */    /* 3ª pessoa: a arma fica mais perto do corpo (cotovelos dobrados, como na vida real) */
-  _t.copy(w.g.position);_t.y-=.6*Hh;_t.applyAxisAngle(AX,-pitch);w.g.position.set(_t.x,_t.y+.6*Hh,_t.z);w.g.rotation.set(-pitch,0,0);if(w.tp&&w.gcfg){w.g.rotation.x+=w.gcfg.rx;w.g.rotation.y+=w.gcfg.ry}
+  (w.p0||(w.p0=new THREE.Vector3())).copy(w.g.position);_t.copy(w.g.position);_t.y-=.6*Hh;_t.applyAxisAngle(AX,-pitch);w.g.position.set(_t.x,_t.y+.6*Hh,_t.z);w.g.rotation.set(-pitch,0,0);if(w.tp&&w.gcfg){w.g.rotation.x+=w.gcfg.rx;w.g.rotation.y+=w.gcfg.ry}
   if(swp>=0&&swk==='pour'){const e=Math.sin(Math.PI*Math.min(1,swp*5))*(swp<.9?1:Math.max(0,(1-swp)*10));w.g.position.y-=.25*Hh*e;w.g.position.z+=.12*Hh*e;w.g.rotation.x+=.5*e}
   else if(swp>=0){const k=swk,q=swp,z=Hh;let ox=0,oy=0,oz=0,rx=0,rz=0;
    if(k==='slash'){ox=(.5-q)*.7*z;oz=.25*sws*z;rz=(.5-q)*1.6}
@@ -1440,6 +1448,14 @@ function animate(dt,spd,sgn,pitch,air){
    else{oz=.3*sws*z;oy=.1*sws*z;rx=-.5*sws}
    w.g.position.x+=ox;w.g.position.y+=oy;w.g.position.z+=oz;w.g.rotation.x+=rx;w.g.rotation.z+=rz}
   if(w.ix){const q=w.ix;w.g.position.y+=q[0];w.g.position.z+=q[1];w.g.rotation.x+=q[2];w.g.rotation.y+=q[3];w.g.rotation.z+=q[4]}   // INSPECIONAR (arma de fogo): a arma inteira (e as mãos junto) sobe, gira e vai para perto do rosto
+  {/* COLISÃO COM O CORPO (física de mentira): pegadas das mãos + cantos da arma (coronha, cano) contra o TRONCO. A pose olhando RETO (a que o admin ajustou) é a referência:
+      só o que entra A MAIS no corpo ao olhar para cima/baixo é corrigido, empurrando a arma inteira para a frente (as mãos e os braços vão junto); entra e sai suave */
+   if(!w.cbox||w.cboxN!==w.g.children.length){w.g.updateMatrixWorld(true);const inv=_m4.copy(w.g.matrixWorld).invert(),bb=new THREE.Box3(),tb=new THREE.Box3();w.g.traverse(o=>{if(o.isMesh&&o.geometry){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();tb.copy(o.geometry.boundingBox).applyMatrix4(_m5.copy(inv).multiply(o.matrixWorld));bb.union(tb)}});
+    w.cbox=bb.isEmpty()?[]:[0,1].flatMap(i=>[0,1].flatMap(j=>[0,1].map(k=>[i?bb.max.x:bb.min.x,j?bb.max.y:bb.min.y,k?bb.max.z:bb.min.z])));w.cboxN=w.g.children.length}
+   const Hh2=S.height,pts=[];for(const [sd,gp0] of w.grips){const cf=w.cfg&&w.cfg[sd];pts.push(cf?[gp0[0]+cf.p[0],gp0[1]+cf.p[1],gp0[2]+cf.p[2]]:gp0)}for(const c of w.cbox)pts.push(c);
+   const needAt=(pos,quat)=>{let n=0;for(const gp of pts){_t.set(gp[0],gp[1],gp[2]);if(w.recM)_t.applyMatrix4(w.recM);_t.applyQuaternion(quat).add(pos);const fz=torsoFront(_t.x,_t.y,Hh2);if(fz>-9){const d=fz-_t.z;if(d>n)n=d}}return n};
+   const cur=needAt(w.g.position,w.g.quaternion);_q2.setFromEuler(_eu2.set(w.g.rotation.x+pitch,w.g.rotation.y,w.g.rotation.z));const ref=w.p0?needAt(w.p0,_q2):0,need=Math.max(0,cur-ref);
+   w.cpush=(w.cpush||0)+(need-(w.cpush||0))*Math.min(1,dt*(need>(w.cpush||0)?18:7));if(w.cpush>1e-4)w.g.position.z+=w.cpush}
   for(const [sd,gp0] of w.grips){const cf=w.cfg&&w.cfg[sd],gp=cf?[gp0[0]+cf.p[0],gp0[1]+cf.p[1],gp0[2]+cf.p[2]]:gp0;ik(rig['a'+sd],rig['f'+sd],sd==='L'?1:-1,(w.recM?_t.set(gp[0],gp[1],gp[2]).applyMatrix4(w.recM):_t.set(gp[0],gp[1],gp[2])).applyQuaternion(w.g.quaternion).add(w.g.position).clone())}
  }
  postPose();

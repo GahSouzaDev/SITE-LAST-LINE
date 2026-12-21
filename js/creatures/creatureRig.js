@@ -177,7 +177,8 @@ export class Creature {
     this.neckA.rotation.x = baseN - alertUp + neckAdd * 0.7 + Math.sin(ph * 2) * 0.03 * mv - r * 0.05 + dieE * 0.5 + hurtE * -0.3; this.neckA.rotation.y = idleLook * 0.5 + lookY * 0.6 + Math.sin(ph) * 0.05 * mv; this.neckB.rotation.x = baseN2 + neckAdd * 0.5 - alertUp * 0.3 + dieE * 0.5; this.neckB.rotation.y = idleLook * 0.5 + lookY * 0.4;
     this.jaw.rotation.x = jawOpen * 0.85 + r * 0.05 * (1 - dieE);
     // ---- cauda ----
-    this.tails.forEach((s, i) => { s.rotation.y = Math.sin(t * (1.4 + runK) - i * 0.5 + ph * 0.5) * (0.1 + 0.05 * i) * (0.5 + mv * 0.7) + tailYaw * i * 0.1; if (i > 0) s.rotation.x = (biped ? 0.03 : 0.12) * (1 - this.fleeK * 1.4) - dieE * 0.1; else s.rotation.x = (biped ? -0.02 + runK * 0.04 : 0.45 - this.fleeK * 0.4); });
+    this.tph = (this.tph || 0) + dt * (1.4 + runK);   /* fase do balanço ACUMULADA: antes era tempo_total × (1,4 + corrida) e, com minutos de partida, qualquer variação mínima da corrida fazia o rabo pular de posição */
+    this.tails.forEach((s, i) => { s.rotation.y = Math.sin(this.tph - i * 0.5 + ph * 0.5) * (0.1 + 0.05 * i) * (0.5 + mv * 0.7) + tailYaw * i * 0.1; if (i > 0) s.rotation.x = (biped ? 0.03 : 0.12) * (1 - this.fleeK * 1.4) - dieE * 0.1; else s.rotation.x = (biped ? -0.02 + runK * 0.04 : 0.45 - this.fleeK * 0.4); });
     // ---- braços (bípedes) ----
     for (const a of this.arms) { a.sh.rotation.x = a.base + armSwing * 0.8 - Math.sin(ph + (a.sd > 0 ? Math.PI : 0)) * 0.25 * mv + Math.sin(t * 2.2 + a.sd) * 0.04 + dieE * 0.7; a.el.rotation.x = -0.6 - Math.max(0, -armSwing) * 0.2 + Math.sin(t * 2.2) * 0.05; }
     for (const f of this.fx) f(t, { mv, runK, roarE, atkP, A, dieE, alert: this.alertK, hurtE });

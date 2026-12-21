@@ -6,6 +6,7 @@ import { ARSENAL_BY_ID } from './arsenalData.js';
 //   silenciador: ruído ×0,3, dano ×0,95, alcance ×0,95, recuo ×0,9 · freio: recuo ×0,8, ruído ×1,1 · compensador: recuo ×0,7
 //   laser: precisão +10% no quadril, mas revela quem atira (ruído de luz — atrai zumbis)
 export const SHOT_PELLET_MUL = 0.92;                // escopetas: cada balim causa 8% menos dano (o total só aparece de PERTO, com o cone aberto)
+export const SHOTGUN_DMG_MUL = 4 / 3;              // TODAS as escopetas: +1/3 de dano (o dobro, dez/2026, ficou exagerado)
 export const RANGE_SCALE = 0.2;                     // unidades do Arsenal -> metros do jogo
 export const MAG_OPTS = { 0: { cap: 1, reload: 1, mob: 0 }, 1: { cap: 1.3, reload: 1.12, mob: 0.04 }, 2: { cap: 1.7, reload: 1.35, mob: 0.12 } };   // mais realista: estendido +30%, tambor +70% (antes +50% / +150%)
 export const MUZZLE_OPTS = { def: {}, supp: { noise: 0.3, dmg: 0.95, range: 0.95, recoil: 0.9 }, brake: { recoil: 0.8, noise: 1.1 }, comp: { recoil: 0.7 } };
@@ -89,7 +90,8 @@ function balanced(id, att, st) {
   for (const k of Object.keys(b)) { const c = m[k] + (b[k] - m[k]) * K; comp[k] = b[k] ? c * (r[k] / b[k]) : r[k]; }       // base comprimida × efeito dos acessórios
   // dano: comprime o DPS da classe sem mexer na cadência (ferrolho continua lento e forte; semiautomática continua rápida e mais fraca)
   const f = Math.max(0.72, Math.min(1.4, comp.dps / (r.dps || 1))), out = { ...raw, spread: { ...raw.spread }, recoil: { ...raw.recoil } };
-  out.dmg = Math.max(1, Math.round(raw.dmg * f)); out.dmgMin = Math.max(1, Math.round(raw.dmgMin * f)); out.range = comp.range; if (raw.falloff) out.falloff = [raw.falloff[0] * comp.range / (raw.range || 1), comp.range, raw.falloff[2]];
+  const sg = w.cls === 'shotgun' ? SHOTGUN_DMG_MUL : 1;   // escopetas: +1/3 de dano (balim cheio e mínimo)
+  out.dmg = Math.max(1, Math.round(raw.dmg * f * sg)); out.dmgMin = Math.max(1, Math.round(raw.dmgMin * f * sg)); out.range = comp.range; if (raw.falloff) out.falloff = [raw.falloff[0] * comp.range / (raw.range || 1), comp.range, raw.falloff[2]];
   out.reloadMs = Math.round(comp.reloadMs); out.speedMul = comp.speedMul; out.spread.hip = comp.hip; out.spread.ads = comp.ads; out.recoil.v = comp.rv; out.recoil.h = comp.rh;
   return out;
 }

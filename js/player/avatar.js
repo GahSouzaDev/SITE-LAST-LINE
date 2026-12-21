@@ -82,6 +82,8 @@ const PULL_TP = 0.11, _uq = new THREE.Quaternion();
 const _rq = new THREE.Matrix4(), _ri = new THREE.Matrix4(), _fv = new THREE.Vector3(), _fd = new THREE.Vector3();
 export class Avatar {
   static env = null;                                   // mapa de ambiente (RoomEnvironment) para os metais, como o scene.environment do base.html
+  /* reflexo do ambiente nos metais da arma. É usado ao SEGURAR e também nas cópias da tela de carregamento: o reflexo muda o shader e, se as cópias subissem sem ele, cada arma com material próprio (minigun, ion, DMR...) compilava na hora de pegar = travada */
+  static envify(model) { const E = Avatar.env; if (!E || !model) return model; model.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m?.isMeshStandardMaterial && m.envMap !== E) { m.envMap = E; m.envMapIntensity = 0.6; m.needsUpdate = true; } }); return model; }
   constructor(look = {}) {
     this.char = createCharacter({ ...URBAN, ...look, ...gq() }); LIVE.add(new WeakRef(this));
     this.group = new THREE.Group();
@@ -120,6 +122,10 @@ export class Avatar {
   setFP(mode) { mode = mode | 0; if (this.fp === mode) return; this.fp = mode; this.applyFP(); }
   applyFP() {
     const keep = new Set(), rig = this.char.rig;
+    if (this.fp === 3) {   /* 1ª PESSOA COM CORPO (como no CS): olhando para baixo aparecem pernas e tronco; só a CABEÇA (capacete, cabelo, rosto) some para não tapar a câmera */
+      const head = new Set(); rig.head?.traverse((o) => head.add(o));
+      this.group.traverse((o) => { if (o.isMesh) o.visible = !o.userData.isOutline && !head.has(o); else if (o.isPoints) o.visible = false; }); return;
+    }
     for (const g of this.fp === 2 ? [this.holder] : [rig.aL, rig.aR, this.holder]) g?.traverse((o) => keep.add(o));
     this.group.traverse((o) => { if (o.isMesh) o.visible = o.userData.isOutline ? false : (!this.fp || (!o.userData.noFP && (keep.has(o) || (this.fp === 1 && !!o.userData.fp)))); else if (o.isPoints) o.visible = !this.fp; });   // peças fundidas do corpo carregam a marca 'fp' (braços); brilho neon (pontos) some na 1ª pessoa
   }
@@ -203,6 +209,7 @@ export class Avatar {
     this._hstyle = style; if (ref !== model) agroup.remove(ref);
     this.char.WP.dual = [[0, 0.35, 0.34], [0, 0.55, 0.34]];
     this.char.rig.weps = [{ g: holder, grips, type: dual ? 'dual' : wkey(id), side, supSd: grips.length > 1 ? grips[1][0] : null, hs: { mode: this._hstyle || 'none', k: 1 } }];
+    this._hcw = null;   /* arma montada de novo (mesmo que seja a MESMA: nova rodada, troca ida e volta, acessório/skin): o ajuste de mãos do admin tem de ser aplicado nela outra vez */
     /* PONTOS DE EMPUNHADURA NA PRÓPRIA ARMA: um nó por empunhadura, filho do modelo (agroup). A mão é resolvida DE NOVO, no último instante antes de desenhar (finalizeHands), em cima da matriz mundial REAL desses nós: o que quer que mova a arma (recuo, recarga, giro, balanço, câmera, queda de FPS), a mão vai junto no mesmo quadro. */
     tmp.updateMatrixWorld(true); this._gn = grips.map(([sd, p]) => { const n = new THREE.Object3D(); n.position.copy(agroup.worldToLocal(new THREE.Vector3(p[0], p[1], p[2]))); agroup.add(n); return { sd, n, g: p, b: p.slice() }; });
     this._rk = reloadKind(id);
@@ -218,7 +225,7 @@ export class Avatar {
     const ejs = [ejObj]; if (dual) for (let i = 1; i < mzs.length; i++) { const gi = mzs[i].userData.g || model, o = new THREE.Object3D(); if (gi.userData.ej) o.position.copy(gi.userData.ej); gi.add(o); ejs.push(o); }   // cada arma ejeta os cartuchos do próprio lado
     this.holder = holder; this.model = model; this.agroup = agroup; this.orient = orient; orient.updateMatrix(); this.shotN = 0;
     this.parts = []; model.traverse((o) => { if (o.userData.role) { o.userData.bx = o.userData.bx ?? o.position.x; this.parts.push(o); } });
-    if (Avatar.env) model.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m?.isMeshStandardMaterial && m.envMap !== Avatar.env) { m.envMap = Avatar.env; m.envMapIntensity = 0.6; m.needsUpdate = true; } });   // metais iluminados como no base.html (scene.environment)
+    Avatar.envify(model);   // metais iluminados como no base.html (scene.environment)
     const self = this;
     this.weapon = { group: holder, model, muzzle: mzs[0], get muzzles() { return mzs; }, nextMuzzle() { return mzs[self.shotN++ % mzs.length]; }, get eject() { return ejs[(self.shotN + ejs.length * 4 - 1) % ejs.length]; }, flash: mzs[0], dual, eyeObj: model.userData.eye, hide: model.userData.hide || null };
     this.laser = att.laser && !dual ? addLaser(model, att.laser) : null;          // MIRA A LASER (feixe medido por quadro em game.js)
@@ -256,7 +263,7 @@ export class Avatar {
     this.group.updateMatrixWorld(true);
     for (const { sd, n, g, b } of this._gn) { n.getWorldPosition(_fv); rig.spine.worldToLocal(_fv); _fd.set(g[0] - b[0], g[1] - b[1], g[2] - b[2]); { const cf = w.cfg && w.cfg[sd]; if (cf) _fd.x += cf.p[0], _fd.y += cf.p[1], _fd.z += cf.p[2]; } _fd.applyQuaternion(w.g.quaternion); _fv.add(_fd); this.char.ik(rig['a' + sd], rig['f' + sd], sd === 'L' ? 1 : -1, _fv); }
   }
-  update(dt, { spd = 0, sgn = 1, pitch = 0, air = false, crouch = false, aiming = false, sliding = false, reload = 0, run = false } = {}) {
+  update(dt, { spd = 0, sgn = 1, lat = 0, pitch = 0, air = false, crouch = false, aiming = false, sliding = false, reload = 0, run = false, fin = true, fire = false } = {}) {
     if (sliding) { spd = 0; crouch = true; }              // SLIDE: corpo abaixa e as PERNAS FICAM PARADAS (não é corrida agachada)
     this.crouchV += ((crouch ? 1 : 0) - this.crouchV) * dec(dt, 12);
     this.char.setCrouch(this.crouchV);
@@ -307,7 +314,9 @@ export class Avatar {
       wp0.lk = 1;   /* a mão fica EXATAMENTE como configurada também na recarga, inspeção e saque */   /* trava da mão: inteira inclusive ao SACAR (a mão já pega a arma no lugar configurado); some só na recarga e na inspeção */
       /* AJUSTE DE MÃO DO ADMIN FIXO NA ARMA: vale por inteiro enquanto a arma está em uso normal e SOME suavemente (volta ao posicionamento automático) na recarga, na inspeção e no saque, e retorna depois. Posição, giro e inclinação do pulso vão juntos, então a mão não desliza nem fica torta na transição */
       if (wp0.cfg && wp0.hs) { const K = 1; for (const sd in wp0.cfg) { const c = wp0.cfg[sd]; if (!c || !c.p0) continue; c.p[0] = c.p0[0] * K; c.p[1] = c.p0[1] * K; c.p[2] = c.p0[2] * K; c.r = c.r0 * K; c.w[0] = c.w0[0] * K; c.w[1] = c.w0[1] * K; c.w[2] = c.w0[2] * K; } } } }   /* mão virada/inclinada volta ao NORMAL durante recarga, inspeção e saque, e depois retoma */   /* em 3ª pessoa (eu de fora e os outros jogadores) a arma vem mais perto do corpo; na 1ª pessoa fica como sempre */
-    this.char.animate(dt, spd, sgn, pitch, air); if (this._gup) this.uprightGrenade(); if (this._bombCal) this.calibrateBomb(dt);
+    this.char.animate(dt, spd, sgn, pitch, air, lat, fire);
+    { const hd = this.char.rig.head; if (hd) { const u = hd.userData; if (this.fp === 3) { if (u.fpS == null) u.fpS = hd.scale.x; hd.scale.setScalar(0.001); } else if (u.fpS != null) { hd.scale.setScalar(u.fpS); u.fpS = null; } } }   /* 1ª pessoa com corpo: a cabeça (com capacete, cabelo e rosto presos ao esqueleto) encolhe até sumir no pescoço, para não tapar a câmera */
+    if (this._gup) this.uprightGrenade(); if (this._bombCal) this.calibrateBomb(dt);
     if (this._ch) { const hit = this._mUntil && performance.now() < this._mUntil; this._cp = (this._cp + dt * (hit ? 7 : 1.6)) % 1; chainAnim(this._ch, this._cp); this.chainRev = hit ? 1 : 0.3; if (this.holder) this.holder.position.x = Math.sin(performance.now() * 0.09) * (hit ? 0.006 : 0.002); }   // MOTOSSERRA: a corrente corre sempre (mais rápido ao serrar) e a arma vibra
     for (const o of this.parts || []) {                                                       // animação das partes móveis (loop do base.html)
       const u = o.userData;
@@ -318,7 +327,7 @@ export class Avatar {
     this.fall += ((this.dead ? 1 : 0) - this.fall) * (1 - Math.exp(-dt * (this.dead ? 7 : 20)));
     if (this.rag && this.dead) { this.group.rotation.set(0, 0, 0); this.group.position.y = 0; this.rag.limbs(this.char.rig); }   // CORPO DE PANO: quem gira o corpo é a simulação (ragdoll.js); aqui só braços/pernas/cabeça soltos
     else { const f = this.fall, d = this.fdir || 'f'; this.group.rotation.x = d === 'f' ? f * 1.5 : d === 'b' ? -f * 1.45 : f * 0.25; this.group.rotation.z = d === 'l' ? f * 1.45 : d === 'r' ? -f * 1.45 : 0; this.group.position.y = -f * (d === 'b' ? 0.1 : 0.04); }
-    this.lockHands();   /* mão travada na arma em QUALQUER tela (jogo, lobby, arsenal, 3ª pessoa), não só no admin */
+    if (fin) this.finalizeHands();   /* MÃO NA ARMA NO FIM DE CADA QUADRO, em 1ª e 3ª pessoa (eu e os outros): antes só a trava do admin rodava aqui e, sem ela, a mão ficava onde a arma estava ANTES da última mexida dela (escorregava até 3 cm, mais quando o FPS oscilava). fin=false nos passos intermediários: o ajuste final roda uma vez só por quadro */
   }
   dispose() {                                            // as geometrias/materiais da ARMA são compartilhados: unhold() antes
     this.unhold(); for (const d of this._drops || []) this._rmDrop(d); this._drops = null;

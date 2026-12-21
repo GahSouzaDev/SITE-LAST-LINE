@@ -16,7 +16,8 @@ export const TIERS = [
   { scale: 0.85, shadows: 'med', aa: true, clouds: true, particles: 0.7, view: 1000, zq: 1 }, { scale: 1, shadows: 'high', aa: true, clouds: true, particles: 1, view: 1800, zq: 2 }, { scale: 1.2, shadows: 'ultra', aa: true, clouds: true, particles: 1, view: 3000, zq: 2 }
 ];
 export const TIER_NAMES = ['Muito baixo', 'Baixo', 'Médio', 'Alto', 'Ultra'];
-const AUTO_MAX = 3;   // o automático nunca passa do ALTO (Ultra/Extremo só à mão): subir até o máximo é o que engasgava
+const AUTO_MAX = 3;   // nível INICIAL máximo pelo hardware (Alto); o Ultra só vem depois, se várias partidas mostrarem que sobra FPS
+const AUTO_TOP = 4;   // teto do automático aprendendo partida a partida (Ultra)
 const gpuName = () => { try { const c = document.createElement('canvas'), g = c.getContext('webgl') || c.getContext('experimental-webgl'); const e = g?.getExtension('WEBGL_debug_renderer_info'); const n = e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; g?.getExtension('WEBGL_lose_context')?.loseContext(); return n; } catch { return ''; } };
 // nível INICIAL pelo hardware (CPU, memória e placa de vídeo): placa integrada/fraca começa no Baixo, placa dedicada boa no Médio/Alto; depois o jogo mede o FPS de verdade
 const detectTier = () => {
@@ -29,9 +30,12 @@ const detectTier = () => {
   return Math.min(AUTO_MAX, t);
 };
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
-const saved = load(), fresh = saved.autoV !== 2;
-export const gfx = { preset: 'auto', fps: 0, meter: false, dmgNums: true, custom: { ...PRESETS.high }, ...saved, ...(fresh ? { tier: detectTier(), cap: AUTO_MAX, settled: false, autoV: 2 } : {}) };   // autoV 2: o automático novo (conservador e que TRAVA) recalibra uma vez quem usava o antigo
-export const autoReset = () => ({ tier: detectTier(), cap: AUTO_MAX, settled: false, autoV: 2 });   // escolher "Automático" de novo = medir tudo outra vez
+// IMPRESSÃO DIGITAL DO HARDWARE: placa de vídeo + núcleos + memória. Se mudar (placa nova, outro PC com a mesma conta no navegador), o automático recomeça do zero.
+let HW = null; const hwId = () => HW || (HW = [gpuName() || '?', navigator.hardwareConcurrency || 0, navigator.deviceMemory || 0].join('|'));
+const saved = load();
+export const autoReset = () => ({ tier: detectTier(), cap: AUTO_TOP, settled: false, autoV: 3, hw: hwId(), good: 0, bad: 0, raised: -1, hist: [] });   // escolher "Automático" de novo = medir tudo outra vez
+const fresh = saved.autoV !== 3 || saved.hw !== hwId();   // autoV 3: o automático que aprende ENTRE partidas; hardware diferente = nova leitura
+export const gfx = { preset: 'auto', fps: 0, meter: false, dmgNums: true, custom: { ...PRESETS.high }, ...saved, ...(fresh ? autoReset() : {}) };
 const listeners = new Set(); export const onGfx = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 export function setGfx(patch) { Object.assign(gfx, patch); try { localStorage.setItem(KEY, JSON.stringify(gfx)); } catch { /* ignora */ } for (const fn of listeners) fn(gfx); }
 export function effective() {
@@ -51,17 +55,37 @@ function protect(dt) {
   else { pLow = 0; pHigh = 0; }
   return false;
 }
-// AUTOMÁTICO: começa pelo nível do hardware, SOBE devagar só se sobrar muito FPS e, ao primeiro engasgo sustentado, desce e TRAVA naquele nível (guardado no aparelho). Nada de ficar subindo e descendo (cada troca recompila sombras e dá uma travadinha).
+// AUTOMÁTICO INTELIGENTE (um único nível, sem ficar pulando):
+//  • começa pelo nível que o HARDWARE aguenta (placa de vídeo/núcleos/memória) e guarda a "impressão digital" dele;
+//  • DURANTE a partida só MEDE o FPS (nada de trocar o nível: cada troca recompila sombras e dá travada) — a única exceção é o jogo ficar injogável (< metade da meta por 15 s);
+//  • NO FIM de cada partida avalia o FPS dela: partida ruim desce 1 nível; 3 partidas seguidas com FPS sobrando sobem 1 nível;
+//  • se subiu e a partida seguinte foi ruim, volta e aquele nível vira o TETO (não tenta de novo): assim não fica alternando Alto↔Ultra;
+//  • trocou de placa de vídeo/PC: recomeça a leitura do zero.
+let samples = [], skip = 10, panic = 0, panicked = false;
 export function autoTick(dt) {
-  if (gfx.preset !== 'auto') return protect(dt); acc += dt; n++; if (acc < 2.5) return false;
+  if (gfx.preset !== 'auto') return protect(dt); acc += dt; n++; if (acc < 1) return false;
   const fps = n / acc, goal = gfx.fps ? Math.min(gfx.fps, 60) : 60; acc = 0; n = 0; if (document.hidden || fps < 3) return false;
-  if (cool > 0) { cool -= 2.5; return false; }
-  const cap = Math.min(AUTO_MAX, gfx.cap ?? AUTO_MAX);
-  if (fps < goal * 0.8 && gfx.tier > 0) { good = 0; if (++bad >= 2) { bad = 0; cool = 5; setGfx({ tier: gfx.tier - 1, cap: Math.min(cap, gfx.tier - 1), settled: true }); return true; } return false; }   // engasgou por 2 medições seguidas: desce e este passa a ser o limite
-  bad = 0; if (gfx.settled) return false;
-  if (gfx.tier >= cap) { setGfx({ settled: true }); return false; }
-  // NUNCA SOBE NÍVEL NO MEIO DA PARTIDA: cada troca recompila sombras e shaders e dava a travada de ~1 min depois do começo. Com FPS bom por 10 s o nível atual (já escolhido pelo hardware) fica travado.
-  if (fps >= goal * 0.97) { if (++good >= 4) { good = 0; setGfx({ settled: true }); } } else good = 0;
+  if (skip > 0) { skip--; return false; }   // os primeiros segundos sempre engasgam (carregando o mapa)
+  samples.push(fps); if (samples.length > 3600) samples.shift();
+  if (fps < goal * 0.5 && gfx.tier > 0 && !panicked) { if (++panic >= 15) { panic = 0; panicked = true; samples = []; skip = 8; setGfx({ tier: gfx.tier - 1, good: 0, bad: 0, raised: -1 }); return true; } } else panic = 0;   // injogável: desce 1 nível já (no máximo uma vez por partida)
   return false;
+}
+const pct = (a, p) => { const b = [...a].sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(b.length * p))]; };
+// chamado quando a partida ACABA (saiu dela). Devolve true se o nível mudou (vale a partir da próxima partida).
+export function autoMatchEnd() {
+  const S = samples; samples = []; skip = 10; panic = 0; panicked = false; acc = 0; n = 0;
+  if (gfx.preset !== 'auto' || S.length < 45) return false;   // partida curta demais (menos de ~1 min medido) não conta
+  const goal = gfx.fps ? Math.min(gfx.fps, 60) : 60, med = pct(S, 0.5), lo = pct(S, 0.1), t = gfx.tier, cap = Math.min(AUTO_TOP, gfx.cap ?? AUTO_TOP);
+  const hist = [...(gfx.hist || []), { t, med: Math.round(med), lo: Math.round(lo) }].slice(-10);
+  let p = { hist, settled: true };
+  if ((med < goal * 0.93 || lo < goal * 0.6) && t > 0) {   // partida RUIM
+    const bad = (gfx.bad || 0) + 1, hard = med < goal * 0.75 || gfx.raised === t;   // muito ruim, ou acabou de subir para este nível: desce já
+    if (hard || bad >= 2) p = { ...p, tier: t - 1, bad: 0, good: 0, raised: -1, cap: gfx.raised === t ? t - 1 : cap };
+    else p = { ...p, bad, good: 0 };
+  } else if (lo >= goal * 0.95 && t < cap) {   // partida com FPS sobrando o tempo todo
+    const good = (gfx.good || 0) + 1;
+    p = good >= 3 ? { ...p, tier: t + 1, good: 0, bad: 0, raised: t + 1 } : { ...p, good, bad: 0 };
+  } else p = { ...p, good: 0, bad: 0, raised: lo >= goal * 0.95 ? -1 : gfx.raised };   // meio-termo: fica onde está (FPS sobrando no nível novo = passou no teste)
+  const changed = p.tier != null && p.tier !== t; setGfx(p); return changed;
 }
 export const lastFps = { v: 0 };
